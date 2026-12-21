@@ -48,6 +48,9 @@ export default function App() {
   }, [word, grade, toggleFlip]);
 
   const known = deck.known.length;
+  const missed = deck.missed.length;
+  /** Words answered right in some round, out of the whole deck. */
+  const learned = deck.deckSize - deck.queue.length - missed;
   const cardKey = `${deck.step}`;
 
   return (
@@ -55,7 +58,7 @@ export default function App() {
       <header>
         <h1>Hagelslag</h1>
         <p className="stats" aria-live="polite">
-          {known} / {deck.total} known{deck.missed.length > 0 && ` · ${deck.missed.length} missed`}
+          Round {deck.round} · {learned} / {deck.deckSize} learned{missed > 0 && ` · ${missed} missed`}
         </p>
       </header>
 
@@ -82,7 +85,7 @@ export default function App() {
 
       <main>
         <div className="bar">
-          <div className="fill" style={{ width: deck.total ? `${(known / deck.total) * 100}%` : 0 }} />
+          <div className="fill" style={{ width: deck.total ? `${((known + missed) / deck.total) * 100}%` : 0 }} />
         </div>
 
         <section className="stage" aria-live="polite">
@@ -101,17 +104,25 @@ export default function App() {
             </>
           ) : (
             <div className="card done">
-              <h2>Round done</h2>
-              <p>
-                {deck.total === 0
-                  ? "No words match this filter."
-                  : `You knew all ${deck.total} words` +
-                    (deck.missed.length ? `, ${deck.missed.length} after a retry.` : " first time. Lekker bezig!")}
-              </p>
-              {deck.missed.length > 0 && (
-                <button className="primary" onClick={() => dispatch({ type: "newRound", queue: shuffle(deck.missed) })}>
-                  Practise the missed ones
-                </button>
+              {deck.total === 0 ? (
+                <h2>No words match this filter</h2>
+              ) : missed > 0 ? (
+                <>
+                  <h2>Round {deck.round} done</h2>
+                  <p>
+                    {known} right, {missed} missed. Next round is just the {missed} missed {missed === 1 ? "word" : "words"}.
+                  </p>
+                  <button className="primary" onClick={() => dispatch({ type: "nextRound", queue: shuffle(deck.missed) })}>
+                    Next round: {missed} missed
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h2>{deck.round === 1 ? "Perfect round" : "All cleared"}</h2>
+                  <p>
+                    All {deck.deckSize} words learned in {deck.round} {deck.round === 1 ? "round" : "rounds"}. Lekker bezig!
+                  </p>
+                </>
               )}
               <button onClick={() => dispatch({ type: "newRound", queue: shuffle(idsFor(deck.type)) })}>Start over</button>
             </div>
@@ -131,7 +142,7 @@ export default function App() {
             </div>
             <p className="tip">
               {deck.mode === "swipe"
-                ? "Tap the card to flip. Swipe right if you knew it, left to see it again."
+                ? "Tap the card to flip. Swipe right if you knew it, left to save it for the next round."
                 : "Type and press Enter to check, Enter again for the next card. You can still swipe."}
             </p>
           </>
