@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { deckReducer, type DeckAction, type DeckState } from "./deck";
+import { deckReducer, learnedOf, type DeckAction, type DeckState } from "./deck";
 
 const deck = (queue: string[]): DeckState => ({
   dir: "en-nl", type: "all", mode: "swipe", queue, known: [], missed: [],
-  total: queue.length, round: 1, deckSize: queue.length, step: 0,
+  total: queue.length, round: 1, step: 0, learned: [], parked: {},
 });
 
 const run = (s: DeckState, ...actions: DeckAction[]) => actions.reduce(deckReducer, s);
@@ -41,7 +41,7 @@ describe("rounds", () => {
     expect(s.total).toBe(2);
     expect(s.known).toEqual([]);
     expect(s.missed).toEqual([]);
-    expect(s.deckSize).toBe(3);
+    expect(s.learned).toEqual(["huis"]);
   });
 
   it("keeps going round by round until nothing is missed", () => {
@@ -55,12 +55,73 @@ describe("rounds", () => {
   });
 
   it("start over goes back to round 1 with a full deck and drops unknown ids", () => {
-    const later = { ...deck(["dag"]), round: 3, known: ["huis"], missed: ["huis"] };
+    const later = { ...deck(["dag"]), round: 3, known: ["huis"], missed: ["huis"], learned: ["huis"] };
     const s = run(later, { type: "newRound", queue: ["huis", "boek", "nope"] });
     expect(s.round).toBe(1);
     expect(s.queue).toEqual(["huis", "boek"]);
-    expect(s.deckSize).toBe(2);
+    expect(s.learned).toEqual([]);
     expect(s.known).toEqual([]);
     expect(s.missed).toEqual([]);
+  });
+});
+
+describe("switching word type", () => {
+  it("keeps each filter's progress and resumes it when switching back", () => {
+    let s = run(deck(["dag", "huis", "boek"]), wrong, right);
+    s = run(s, { type: "setType", filter: "v", queue: ["lopen", "eten"] }, right);
+    expect(s.type).toBe("v");
+    expect(s.queue).toEqual(["eten"]);
+
+    s = run(s, { type: "setType", filter: "all", queue: ["ignored"] });
+    expect(s.queue).toEqual(["boek"]);
+    expect(s.known).toEqual(["huis"]);
+    expect(s.missed).toEqual(["dag"]);
+
+    s = run(s, { type: "setType", filter: "v", queue: ["ignored"] });
+    expect(s.queue).toEqual(["eten"]);
+    expect(s.known).toEqual(["lopen"]);
+  });
+
+  it("keeps the round number of a parked filter", () => {
+    let s = run(deck(["dag", "huis"]), wrong, right);
+    s = run(s, { type: "nextRound", queue: s.missed });
+    s = run(s, { type: "setType", filter: "n", queue: ["huis"] }, { type: "setType", filter: "all", queue: [] });
+    expect(s.round).toBe(2);
+    expect(s.queue).toEqual(["dag"]);
+  });
+
+  it("starts a never-seen filter at round 1", () => {
+    const s = run(deck(["dag"]), { type: "setType", filter: "n", queue: ["huis", "boek"] });
+    expect(s.round).toBe(1);
+    expect(s.queue).toEqual(["huis", "boek"]);
+  });
+});
+
+describe("learning is shared between filters", () => {
+  it("a noun learned under Nouns counts and drops out under All", () => {
+    let s = run(deck(["dag", "huis", "eten"]), { type: "setType", filter: "n", queue: ["huis", "dag"] }, right);
+    expect(learnedOf(s, "n").learned).toBe(1);
+    expect(learnedOf(s, "all").learned).toBe(1);
+
+    s = run(s, { type: "setType", filter: "all", queue: [] });
+    expect(s.queue).toEqual(["dag", "eten"]);
+  });
+
+  it("a filter started fresh skips words learned elsewhere", () => {
+    const s = run(deck(["eten", "huis"]), right, { type: "setType", filter: "v", queue: ["eten", "lopen"] });
+    expect(s.queue).toEqual(["lopen"]);
+  });
+
+  it("drops a word learned elsewhere from a parked round's missed cards", () => {
+    let s = run(deck(["huis", "eten"]), wrong, right);
+    s = run(s, { type: "setType", filter: "n", queue: ["huis"] }, right, { type: "setType", filter: "all", queue: [] });
+    expect(s.missed).toEqual([]);
+  });
+
+  it("start over forgets only this filter's words", () => {
+    let s = run(deck(["huis", "eten"]), right, right, { type: "setType", filter: "n", queue: ["huis"] });
+    s = run(s, { type: "newRound", queue: ["huis"] });
+    expect(s.learned).toEqual(["eten"]);
+    expect(s.queue).toEqual(["huis"]);
   });
 });

@@ -3,7 +3,7 @@ import { AnswerForm } from "./components/AnswerForm";
 import { Segmented } from "./components/Controls";
 import { FlashCard, type Exit } from "./components/FlashCard";
 import { WORDS_BY_ID } from "./data/words";
-import { deckReducer, idsFor, loadDeck, saveDeck, shuffle, type Mode, type TypeFilter } from "./lib/deck";
+import { deckReducer, idsFor, learnedOf, loadDeck, saveDeck, shuffle, type Mode, type TypeFilter } from "./lib/deck";
 import type { Direction } from "./lib/check";
 
 /** How long the fly-off animation runs before the next card shows (ms). */
@@ -49,8 +49,8 @@ export default function App() {
 
   const known = deck.known.length;
   const missed = deck.missed.length;
-  /** Words answered right in some round, out of the whole deck. */
-  const learned = deck.deckSize - deck.queue.length - missed;
+  /** Words of this filter answered right under any filter, out of all its words. */
+  const { learned, size } = learnedOf(deck, deck.type);
   const cardKey = `${deck.step}`;
 
   return (
@@ -58,7 +58,7 @@ export default function App() {
       <header>
         <h1>Hagelslag</h1>
         <p className="stats" aria-live="polite">
-          Round {deck.round} · {learned} / {deck.deckSize} learned{missed > 0 && ` · ${missed} missed`}
+          Round {deck.round} · {learned} / {size} learned{missed > 0 && ` · ${missed} missed`}
         </p>
       </header>
 
@@ -104,7 +104,7 @@ export default function App() {
             </>
           ) : (
             <div className="card done">
-              {deck.total === 0 ? (
+              {size === 0 ? (
                 <h2>No words match this filter</h2>
               ) : missed > 0 ? (
                 <>
@@ -118,9 +118,9 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <h2>{deck.round === 1 ? "Perfect round" : "All cleared"}</h2>
+                  <h2>{deck.round === 1 && deck.total > 0 ? "Perfect round" : "All cleared"}</h2>
                   <p>
-                    All {deck.deckSize} words learned in {deck.round} {deck.round === 1 ? "round" : "rounds"}. Lekker bezig!
+                    All {size} words learned. Lekker bezig!
                   </p>
                 </>
               )}
