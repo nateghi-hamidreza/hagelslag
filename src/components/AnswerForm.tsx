@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Word } from "../data/words";
-import { checkAnswer, type CheckResult, type Direction } from "../lib/check";
+import { WORDS, type Word } from "../data/words";
+import { checkAnswer, sameMeaning, type CheckResult, type Direction } from "../lib/check";
 
 interface Props {
   word: Word;
@@ -20,7 +20,7 @@ export function AnswerForm({ word, dir, onChecked, onNext }: Props) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (result) return onNext(result.ok);
-    const r = checkAnswer(guess, word, dir);
+    const r = checkAnswer(guess, word, dir, sameMeaning(word, WORDS));
     setResult(r);
     onChecked(r);
   };

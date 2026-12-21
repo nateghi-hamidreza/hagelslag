@@ -18,7 +18,8 @@ npm run dev
 
 ## Layout
 
-- `src/data/words.ts`: the word list. Add words here; keep each `id` stable, since saved progress uses it.
+- `src/data/words.ts`: the word list: 638 verbs and nouns from the *Dutch A2 Spreken Vocabulary* list (DUO A2 inburgering), grouped by topic.
+  Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
 - `src/lib/deck.ts`: deck state (reducer) and saving to localStorage.
 - `src/components/`: `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

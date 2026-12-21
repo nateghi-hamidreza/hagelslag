@@ -67,7 +67,8 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
   }
 }
 
-const STORAGE_KEY = "hagelslag.deck.v1";
+// v2: new word list from the A2 Spreken vocabulary; old rounds start fresh.
+const STORAGE_KEY = "hagelslag.deck.v2";
 
 export function loadDeck(): DeckState {
   const fresh: DeckState = { dir: "en-nl", type: "all", mode: "swipe", queue: [], known: [], missed: [], total: 0, step: 0 };

@@ -25,6 +25,9 @@ export const normalize = (s: string): string =>
 
 const stripEn = (s: string) => s.replace(/^(to|the|a|an) /, "");
 
+/** Bracketed text is a hint, not part of the answer: "to take (medicine)" -> "to take". */
+const answerPart = (s: string) => normalize(s.replace(/\([^)]*\)/g, ""));
+
 const splitNl = (s: string): [string | null, string] => {
   const m = s.match(/^(de|het|een) (.+)$/);
   return m ? [m[1], m[2]] : [null, s];
@@ -46,7 +49,16 @@ export function levenshtein(a: string, b: string): number {
 const isTypo = (guess: string, target: string) =>
   target.length >= 5 && levenshtein(guess, target) === 1;
 
-export function checkAnswer(guess: string, word: Word, dir: Direction): CheckResult {
+/**
+ * Words whose English prompt is the same as this one's (to live: wonen / leven).
+ * Typing one of those for this card counts as right.
+ */
+export function sameMeaning(word: Word, all: Word[]): Word[] {
+  const prompt = answerPart(forms(word.en)[0]);
+  return all.filter((o) => o.id !== word.id && o.t === word.t && forms(o.en).some((f) => answerPart(f) === prompt));
+}
+
+export function checkAnswer(guess: string, word: Word, dir: Direction, synonyms: Word[] = []): CheckResult {
   const g = normalize(guess);
   if (!g) return { ok: false, level: "bad", msg: "No answer — counted as again." };
 
@@ -56,6 +68,8 @@ export function checkAnswer(guess: string, word: Word, dir: Direction): CheckRes
     const [gArt, gBare] = splitNl(g);
 
     if (g === normalize(target)) return { ok: true, level: "ok", msg: "Correct!" };
+    const syn = synonyms.map((o) => forms(o.nl)[0]).find((o) => normalize(o) === g);
+    if (syn) return { ok: true, level: "almost", msg: `Also right! This card was ${target}` };
     if (word.t === "n" && art) {
       if (gBare === bare && gArt && gArt !== art)
         return { ok: false, level: "almost", msg: `Right word, wrong article: ${target}` };
@@ -70,9 +84,9 @@ export function checkAnswer(guess: string, word: Word, dir: Direction): CheckRes
   // nl-en: any listed English form, with or without "to" / "the" / "a"
   const opts = forms(word.en);
   const gb = stripEn(g);
-  if (opts.some((o) => stripEn(normalize(o)) === gb))
+  if (opts.some((o) => stripEn(answerPart(o)) === gb))
     return { ok: true, level: "ok", msg: opts.length > 1 ? `Correct! (${opts.join(" / ")})` : "Correct!" };
-  if (opts.some((o) => isTypo(gb, stripEn(normalize(o)))))
+  if (opts.some((o) => isTypo(gb, stripEn(answerPart(o)))))
     return { ok: true, level: "almost", msg: `Small typo — it's ${opts[0]}` };
   return { ok: false, level: "bad", msg: `Not quite — it's ${opts.join(" / ")}` };
 }
