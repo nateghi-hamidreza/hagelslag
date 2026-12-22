@@ -15,26 +15,29 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-#root{min-height:100%;display:flex;flex-direction:column;align-items:center}
+/* One screen, no scrolling: the card takes whatever height the rest leaves. */
+#root{min-height:100vh;min-height:100dvh;height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center}
 
-header{width:100%;max-width:640px;padding:20px 16px 4px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+header{width:100%;max-width:640px;padding:12px 16px 0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
 h1{font:800 clamp(28px,6vw,40px)/1.05 Archivo,sans-serif;margin:0;letter-spacing:-.01em}
 .stats{margin:0;font-weight:500;opacity:.85}
 
-.account{width:100%;max-width:640px;padding:4px 16px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-size:14px}
+.account{width:100%;max-width:640px;padding:4px 16px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.account button{flex-shrink:0}
 .account button{font-size:14px;min-height:40px;padding:0 12px}
 button:disabled{opacity:.45;cursor:default}
 
-.controls{width:100%;max-width:640px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px}
+.controls{width:100%;max-width:640px;padding:8px 16px;display:flex;flex-wrap:wrap;gap:8px}
 .seg{display:flex;background:rgb(255 255 255 / .12);border-radius:12px;padding:3px}
 .seg button{border:0;background:none;color:#fff;font:600 14px Inter,sans-serif;padding:0 12px;min-height:40px;border-radius:9px;cursor:pointer}
 .seg button[aria-pressed=true]{background:#fff;color:#21468b}
 
-main{width:100%;max-width:640px;padding:4px 16px 32px;display:flex;flex-direction:column;align-items:center;gap:16px;flex:1}
+main{width:100%;max-width:640px;padding:4px 16px 12px;display:flex;flex-direction:column;align-items:center;gap:12px;flex:1;min-height:0}
+main>*{flex-shrink:0}
 .bar{width:100%;height:6px;border-radius:3px;background:rgb(255 255 255 / .18);overflow:hidden}
 .fill{height:100%;width:0;background:var(--orange);transition:width .3s}
 
-.stage{position:relative;width:100%;max-width:420px;aspect-ratio:3/4;max-height:56vh;margin-top:6px}
+.stage{position:relative;width:100%;max-width:420px;flex:1 1 0;min-height:130px;max-height:560px;margin-bottom:8px}
 .card{position:absolute;inset:0;border-radius:24px;background:var(--card);color:var(--card-ink);box-shadow:0 18px 40px rgb(0 0 0 / .28);touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .card:focus-visible{outline:3px solid var(--orange);outline-offset:4px}
 .flash{cursor:grab;perspective:1200px;background:none;box-shadow:none;will-change:transform}
@@ -60,7 +63,7 @@ main{width:100%;max-width:640px;padding:4px 16px 32px;display:flex;flex-directio
 .row{display:flex;gap:8px}
 #guess{flex:1;font:500 18px Inter,sans-serif;padding:0 14px;min-height:50px;border-radius:12px;border:2px solid transparent;background:var(--card);color:var(--card-ink)}
 #guess:focus{outline:none;border-color:var(--orange)}
-.feedback{min-height:1.5em;margin:8px 0 0;font-weight:600}
+.feedback{min-height:1.5em;margin:4px 0 0;font-weight:600}
 .feedback.ok{color:#8ff0b6}
 .feedback.almost{color:#ffd29a}
 .feedback.bad{color:#ffb3b9}
@@ -76,5 +79,23 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .extras{display:flex;justify-content:center;gap:10px}
 .extras button{font-size:14px;min-height:40px;padding:0 14px}
 .tip{margin:0;font-size:14px;opacity:.75;text-align:center}
+
+@media (max-width:400px){
+  .controls{gap:6px}
+  .seg button{padding:0 8px;font-size:13px}
+}
+@media (max-height:760px){
+  h1{font-size:26px}
+  .seg button,.account button,.extras button{min-height:34px}
+  .controls{padding-block:6px;gap:6px}
+  main{gap:8px}
+  .answer label{font-size:14px;margin-bottom:2px}
+  button,#guess{min-height:44px}
+  .word{font-size:clamp(28px,8vw,38px)}
+  .hint{margin-top:6px}
+  .done{gap:8px;padding:16px}
+  .done h2{font-size:26px}
+  .tip{display:none}
+}
 
 @media (prefers-reduced-motion:reduce){.inner,.fill{transition:none}}
