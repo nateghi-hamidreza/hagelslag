@@ -114,7 +114,8 @@ describe("learning is shared between filters", () => {
 
   it("drops a word learned elsewhere from a parked round's missed cards", () => {
     let s = run(deck(["huis", "eten"]), wrong, right);
-    s = run(s, { type: "setType", filter: "n", queue: ["huis"] }, right, { type: "setType", filter: "all", queue: [] });
+    s = run(s, { type: "setType", filter: "n", queue: ["huis"] }, { type: "nextRound", queue: ["huis"] }, right);
+    s = run(s, { type: "setType", filter: "all", queue: [] });
     expect(s.missed).toEqual([]);
   });
 
@@ -123,6 +124,33 @@ describe("learning is shared between filters", () => {
     s = run(s, { type: "newRound", queue: ["huis"] });
     expect(s.learned).toEqual(["eten"]);
     expect(s.queue).toEqual(["huis"]);
+  });
+});
+
+describe("missing is shared between filters", () => {
+  const to = (filter: "all" | "n", queue: string[] = []): DeckAction => ({ type: "setType", filter, queue });
+
+  it("a noun missed under Nouns waits for the next round under All", () => {
+    let s = run(deck(["dag", "huis", "eten"]), to("n", ["huis", "dag"]), wrong, to("all"));
+    expect(s).toMatchObject({ queue: ["dag", "eten"], missed: ["huis"], total: 3 });
+    s = run(s, right, right, { type: "nextRound", queue: s.missed });
+    expect(s.queue).toEqual(["huis"]);
+  });
+
+  it("a filter started fresh sets aside words missed elsewhere", () => {
+    const s = run(deck(["huis", "eten", "dag"]), wrong, to("n", ["dag", "huis"]));
+    expect(s).toMatchObject({ queue: ["dag"], missed: ["huis"], total: 2 });
+  });
+
+  it("a word is back in play once the other filter starts its next round", () => {
+    let s = run(deck(["huis"]), wrong, to("n", ["huis", "dag"]), to("all"));
+    s = run(s, { type: "nextRound", queue: s.missed }, to("n"), to("all"));
+    expect(s.queue).toEqual(["huis"]);
+  });
+
+  it("undoing a miss puts the word back in the other filter's round", () => {
+    const s = run(deck(["dag", "huis"]), to("n", ["huis", "dag"]), wrong, { type: "undo" }, to("all"));
+    expect(s).toMatchObject({ queue: ["dag", "huis"], missed: [] });
   });
 });
 

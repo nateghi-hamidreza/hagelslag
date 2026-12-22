@@ -29,7 +29,7 @@ export interface DeckState extends Progress {
   /** Rounds of the filters not on screen, to pick up again when you switch back. */
   parked: Partial<Record<TypeFilter, Progress>>;
   /** This round's grades that can still be undone, oldest first. Lives only in this page, not in the cloud. */
-  history?: { id: string; ok: boolean }[];
+  history?: { id: string; ok: boolean; parked: DeckState["parked"] }[];
 }
 
 const progressOf = ({ queue, known, missed, total, round }: DeckState): Progress => ({ queue, known, missed, total, round });
@@ -52,7 +52,7 @@ export type DeckAction =
   | { type: "nextRound"; queue: string[] }
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
-  /** Switch filter: resume its parked round, or start round 1 with the unlearned cards of `queue` if it has none. */
+  /** Switch filter: resume its parked round, or start round 1 with the cards of `queue` not yet learned or missed if it has none. */
   | { type: "setType"; filter: TypeFilter; queue: string[] }
   /** Swap in a deck merged with the one saved in the cloud. */
   | { type: "load"; deck: DeckState };
@@ -74,6 +74,16 @@ const startRound = (s: DeckState, ids: string[], round: number): DeckState => {
   return { ...s, queue, known: [], missed: [], total: queue.length, round, step: s.step + 1, history: [] };
 };
 
+/** Moves a missed word out of the parked rounds still to show it, so it waits for the next round there too. */
+const missInParked = (parked: DeckState["parked"], id: string): DeckState["parked"] => {
+  const out = { ...parked };
+  for (const filter of Object.keys(out) as TypeFilter[]) {
+    const p = out[filter]!;
+    if (p.queue.includes(id)) out[filter] = { ...p, queue: p.queue.filter((q) => q !== id), missed: [...p.missed, id] };
+  }
+  return out;
+};
+
 /** How many of this filter's words are learned, out of how many. */
 export function learnedOf(s: Pick<DeckState, "learned">, filter: TypeFilter): { learned: number; size: number } {
   const ids = idsFor(filter);
@@ -87,10 +97,10 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
       const [id, ...rest] = s.queue;
       if (!id) return s;
       // Either way the card leaves this round; missed ones wait for the next round.
-      const next = { ...s, queue: rest, step: s.step + 1, history: [...(s.history ?? []), { id, ok: a.ok }] };
+      const next = { ...s, queue: rest, step: s.step + 1, history: [...(s.history ?? []), { id, ok: a.ok, parked: s.parked }] };
       return a.ok
         ? { ...next, known: [...s.known, id], learned: [...s.learned, id] }
-        : { ...next, missed: [...s.missed, id] };
+        : { ...next, missed: [...s.missed, id], parked: missInParked(s.parked, id) };
     }
     case "undo": {
       const last = s.history?.at(-1);
@@ -102,6 +112,7 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
         known: others(s.known),
         missed: others(s.missed),
         learned: last.ok ? others(s.learned) : s.learned,
+        parked: last.parked,
         step: s.step + 1,
         history: s.history!.slice(0, -1),
       };
@@ -119,7 +130,16 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
       if (a.filter === s.type) return s;
       const { [a.filter]: resume, ...others } = s.parked;
       const next: DeckState = { ...s, type: a.filter, parked: { ...others, [s.type]: progressOf(s) } };
-      if (!resume) return startRound(next, a.queue, 1);
+      if (!resume) {
+        const fresh = startRound(next, a.queue, 1);
+        // Words missed under another filter wait for the next round here too.
+        const missed = new Set(Object.values(next.parked).flatMap((p) => p.missed));
+        return {
+          ...fresh,
+          queue: fresh.queue.filter((id) => !missed.has(id)),
+          missed: fresh.queue.filter((id) => missed.has(id)),
+        };
+      }
       // Words learned under another filter since this one was parked drop out of its round.
       return {
         ...next,
