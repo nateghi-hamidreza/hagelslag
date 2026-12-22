@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { deckReducer, type DeckState } from "./deck";
+import { diff, merge, mergeFor, toCloud } from "./sync";
+
+const deck = (queue: string[], learned: string[] = []): DeckState => ({
+  dir: "en-nl", type: "all", mode: "swipe", queue, known: [], missed: [],
+  total: queue.length, round: 1, step: 0, learned, parked: {},
+});
+const right = (s: DeckState) => deckReducer(s, { type: "grade", ok: true });
+
+describe("diff", () => {
+  it("is null when nothing changed, whatever the key order", () => {
+    const s: DeckState = { ...deck(["dag"]), parked: { n: { queue: ["huis"], known: [], missed: [], total: 1, round: 1 } } };
+    const cloud = toCloud(s);
+    const sorted = JSON.parse(JSON.stringify({
+      ...cloud,
+      position: Object.fromEntries(Object.entries(cloud.position).sort(([a], [b]) => a.localeCompare(b))),
+    }));
+    expect(diff(sorted, cloud)).toBeNull();
+  });
+
+  it("lists words learned and forgotten", () => {
+    const change = diff(toCloud(deck([], ["dag", "huis"])), toCloud(deck([], ["huis", "boek"])));
+    expect(change).toEqual({ position: null, added: ["boek"], removed: ["dag"] });
+  });
+});
+
+describe("merge", () => {
+  it("uploads this device's deck when the account has none", () => {
+    const local = deck(["dag"], ["huis"]);
+    expect(merge(null, null, local)).toBe(local);
+  });
+
+  it("adds learned words on first sign-in and keeps the account's round", () => {
+    const s = merge(toCloud(deck(["huis", "boek"], ["dag"])), null, deck(["dag", "boek"], ["huis"]));
+    expect(s.learned.sort()).toEqual(["dag", "huis"]);
+    expect(s.queue).toEqual(["boek"]);
+  });
+
+  it("keeps words learned on two devices at once", () => {
+    const base = deck(["dag", "huis", "boek"]);
+    const remote = deck(["dag", "boek"], ["huis"]);
+    const s = merge(toCloud(remote), toCloud(base), right(base));
+    expect(s.learned.sort()).toEqual(["dag", "huis"]);
+    expect(s.queue).toEqual(["boek"]);
+  });
+
+  it("takes the other device's changes, including a start over", () => {
+    const base = deck(["boek"], ["dag", "huis"]);
+    const s = merge(toCloud(deck(["huis", "dag", "boek"])), toCloud(base), base);
+    expect(s.learned).toEqual([]);
+    expect(s.queue).toEqual(["huis", "dag", "boek"]);
+    expect(s.step).toBe(base.step + 1);
+  });
+
+  it("leaves the card alone when nothing changed", () => {
+    const local = { ...deck(["dag"]), step: 7 };
+    expect(merge(toCloud(local), toCloud(local), local)).toEqual(local);
+  });
+});
+
+describe("mergeFor", () => {
+  it("does not carry one account's progress into another", () => {
+    const local = deck(["boek"], ["dag", "huis"]);
+    const base = { uid: "a", deck: toCloud(local) };
+    expect(mergeFor("b", null, base, local).learned).toEqual([]);
+    expect(mergeFor("b", toCloud(deck(["dag"], ["boek"])), base, local).learned).toEqual(["boek"]);
+  });
+});

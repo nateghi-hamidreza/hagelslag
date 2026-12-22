@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Account } from "./components/Account";
 import { AnswerForm } from "./components/AnswerForm";
 import { Segmented } from "./components/Controls";
 import { FlashCard, type Exit } from "./components/FlashCard";
 import { WORDS_BY_ID } from "./data/words";
 import { deckReducer, idsFor, learnedOf, loadDeck, saveDeck, shuffle, type Mode, type TypeFilter } from "./lib/deck";
 import type { Direction } from "./lib/check";
+import { useCloudSync } from "./lib/useCloudSync";
 
 /** How long the fly-off animation runs before the next card shows (ms). */
 const EXIT_MS = 260;
@@ -19,6 +21,7 @@ export default function App() {
   const exiting = useRef(false);
 
   useEffect(() => saveDeck(deck), [deck]);
+  const sync = useCloudSync(deck, dispatch);
 
   const word = WORDS_BY_ID[deck.queue[0]];
 
@@ -61,6 +64,7 @@ export default function App() {
           Round {deck.round} · {learned} / {size} learned{missed > 0 && ` · ${missed} missed`}
         </p>
       </header>
+      <Account status={sync.status} ready={sync.ready} onSignIn={sync.signIn} onSignOut={sync.signOut} />
 
       <nav className="controls" aria-label="Settings">
         <Segmented<Direction>

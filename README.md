@@ -16,10 +16,28 @@ npm run dev
 
 `npm test` runs the tests, `npm run typecheck` the type checker, `npm run build` a production build into `dist/`.
 
+## Sync across devices (optional)
+
+Progress is saved in the browser. With a Firebase project it is also saved to your Google account;
+the free Spark plan is enough. Without one, the sign-in button stays hidden.
+
+1. Create a project at <https://console.firebase.google.com> and add a web app to it.
+2. Authentication > Sign-in method: enable Google. Under Settings > Authorized domains, add your production domain.
+3. Firestore Database: create a database in production mode, then paste `firestore.rules` into its Rules tab and publish.
+4. Copy `.env.example` to `.env.local` and fill in the web app's config. Add the same variables to the
+   Vercel project and redeploy.
+
+Words learned on two devices are combined. For the round in progress, the last device to save wins.
+
+To develop without a project, run `npx firebase-tools emulators:start --project demo-hagelslag` and set
+`VITE_FIREBASE_EMULATOR=1`, `VITE_FIREBASE_PROJECT_ID=demo-hagelslag` and `VITE_FIREBASE_API_KEY=demo`.
+
 ## Layout
 
 - `src/data/words.ts`: the word list: 638 verbs and nouns from the *Dutch A2 Spreken Vocabulary* list (DUO A2 inburgering), grouped by topic.
   Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
 - `src/lib/deck.ts`: deck state (reducer) and saving to localStorage.
-- `src/components/`: `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.
+- `src/lib/sync.ts`: merging this device's deck with the cloud one; `useCloudSync.ts` runs it, `firebase.ts` holds the SDK calls.
+- `firestore.rules`: lets each user reach only their own deck.
+- `src/components/`: `Account` (sign-in), `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

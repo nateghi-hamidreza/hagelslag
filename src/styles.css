@@ -21,6 +21,10 @@ header{width:100%;max-width:640px;padding:20px 16px 4px;display:flex;flex-wrap:w
 h1{font:800 clamp(28px,6vw,40px)/1.05 Archivo,sans-serif;margin:0;letter-spacing:-.01em}
 .stats{margin:0;font-weight:500;opacity:.85}
 
+.account{width:100%;max-width:640px;padding:4px 16px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-size:14px}
+.account button{font-size:14px;min-height:40px;padding:0 12px}
+.account button:disabled{opacity:.5;cursor:default}
+
 .controls{width:100%;max-width:640px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px}
 .seg{display:flex;background:rgb(255 255 255 / .12);border-radius:12px;padding:3px}
 .seg button{border:0;background:none;color:#fff;font:600 14px Inter,sans-serif;padding:0 12px;min-height:40px;border-radius:9px;cursor:pointer}

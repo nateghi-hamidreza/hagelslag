@@ -33,7 +33,7 @@ export interface DeckState extends Progress {
 const progressOf = ({ queue, known, missed, total, round }: DeckState): Progress => ({ queue, known, missed, total, round });
 
 /** Drops ids that no longer exist or that are in `skip`. */
-const keep = (ids: string[] | undefined, skip: string[] = []) => {
+export const keep = (ids: string[] | undefined, skip: string[] = []) => {
   const out = new Set(skip);
   return (ids ?? []).filter((id) => id in WORDS_BY_ID && !out.has(id));
 };
@@ -47,7 +47,9 @@ export type DeckAction =
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
   /** Switch filter: resume its parked round, or start round 1 with the unlearned cards of `queue` if it has none. */
-  | { type: "setType"; filter: TypeFilter; queue: string[] };
+  | { type: "setType"; filter: TypeFilter; queue: string[] }
+  /** Swap in a deck merged with the one saved in the cloud. */
+  | { type: "load"; deck: DeckState };
 
 export function shuffle<T>(items: T[]): T[] {
   const a = items.slice();
@@ -109,17 +111,24 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
       return { ...s, dir: a.dir };
     case "setMode":
       return { ...s, mode: a.mode };
+    case "load":
+      return a.deck;
   }
 }
 
 // v2: new word list from the A2 Spreken vocabulary; old rounds start fresh.
 const STORAGE_KEY = "hagelslag.deck.v2";
 
+const EMPTY: DeckState = {
+  dir: "en-nl", type: "all", mode: "swipe", queue: [], known: [], missed: [], total: 0, round: 1, step: 0,
+  learned: [], parked: {},
+};
+
+/** Round 1 with every word, nothing learned. */
+export const freshDeck = (): DeckState => startRound(EMPTY, shuffle(idsFor("all")), 1);
+
 export function loadDeck(): DeckState {
-  const fresh: DeckState = {
-    dir: "en-nl", type: "all", mode: "swipe", queue: [], known: [], missed: [], total: 0, round: 1, step: 0,
-    learned: [], parked: {},
-  };
+  const fresh = EMPTY;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<DeckState> | null;
     if (saved && Array.isArray(saved.queue)) {
@@ -138,7 +147,7 @@ export function loadDeck(): DeckState {
   } catch {
     // storage unavailable or corrupt: start fresh
   }
-  return startRound(fresh, shuffle(idsFor("all")), 1);
+  return freshDeck();
 }
 
 /** Saves from before `learned` existed: a filter's words not left in its round were learned. */
