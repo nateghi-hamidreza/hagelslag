@@ -28,8 +28,8 @@ export const WORDS: Word[] = [
   v("gaan", "Basic everyday verbs", "gaan", "to go"),
   v("komen", "Basic everyday verbs", "komen", "to come"),
   v("blijven", "Basic everyday verbs", "blijven", "to stay"),
-  v("wonen", "Basic everyday verbs", "wonen", "to live"),
-  v("leven", "Basic everyday verbs", "leven", "to live"),
+  v("wonen", "Basic everyday verbs", "wonen", "to live (reside)"),
+  v("leven", "Basic everyday verbs", "leven", "to live (exist)"),
   v("werken", "Basic everyday verbs", "werken", "to work"),
   v("leren", "Basic everyday verbs", "leren", "to learn"),
   v("studeren", "Basic everyday verbs", "studeren", "to study"),
@@ -44,7 +44,7 @@ export const WORDS: Word[] = [
   v("denken", "Basic everyday verbs", "denken", "to think"),
   v("begrijpen", "Basic everyday verbs", "begrijpen", "to understand"),
   v("vergeten", "Basic everyday verbs", "vergeten", "to forget"),
-  v("onthouden", "Basic everyday verbs", "onthouden", "to remember"),
+  v("onthouden", "Basic everyday verbs", "onthouden", "to remember (retain in memory)"),
   v("vinden", "Basic everyday verbs", "vinden", "to find|to think"),
   v("zoeken", "Basic everyday verbs", "zoeken", "to search"),
   v("gebruiken", "Basic everyday verbs", "gebruiken", "to use"),
@@ -139,8 +139,8 @@ export const WORDS: Word[] = [
   // Verbs: Transport and travelling verbs
   v("fietsen", "Transport and travelling verbs", "fietsen", "to cycle"),
   v("rijden", "Transport and travelling verbs", "rijden", "to drive|to ride"),
-  v("lopen", "Transport and travelling verbs", "lopen", "to walk"),
-  v("wandelen", "Transport and travelling verbs", "wandelen", "to walk"),
+  v("lopen", "Transport and travelling verbs", "lopen", "to walk (from A to B)"),
+  v("wandelen", "Transport and travelling verbs", "wandelen", "to walk (leisurely, for fun or exercise)"),
   v("reizen", "Transport and travelling verbs", "reizen", "to travel"),
   v("vliegen", "Transport and travelling verbs", "vliegen", "to fly"),
   v("vertrekken", "Transport and travelling verbs", "vertrekken", "to depart"),
@@ -173,7 +173,7 @@ export const WORDS: Word[] = [
   v("innemen", "Health and body verbs", "innemen", "to take (medicine)"),
   v("onderzoeken", "Health and body verbs", "onderzoeken", "to examine"),
   v("behandelen", "Health and body verbs", "behandelen", "to treat"),
-  v("afzeggen", "Health and body verbs", "afzeggen", "to cancel"),
+  v("afzeggen", "Health and body verbs", "afzeggen", "to cancel (informal)"),
 
   // Verbs: Work and education verbs
   v("solliciteren", "Work and education verbs", "solliciteren", "to apply for a job"),
@@ -189,7 +189,7 @@ export const WORDS: Word[] = [
   v("oefenen", "Work and education verbs", "oefenen", "to practise"),
   v("slagen", "Work and education verbs", "slagen", "to pass"),
   v("zakken", "Work and education verbs", "zakken", "to fail"),
-  v("inschrijven", "Work and education verbs", "inschrijven", "to register"),
+  v("inschrijven", "Work and education verbs", "inschrijven", "to register (officially enroll)"),
   v("aanmelden", "Work and education verbs", "aanmelden", "to sign up"),
   v("afmelden", "Work and education verbs", "afmelden", "to unregister"),
   v("invullen", "Work and education verbs", "invullen", "to fill in|to complete a form"),
@@ -214,7 +214,7 @@ export const WORDS: Word[] = [
   v("uitgaan", "Free time and activities", "uitgaan", "to go out"),
 
   // Verbs: Important verbs for appointments and problems
-  v("annuleren", "Important verbs for appointments and problems", "annuleren", "to cancel"),
+  v("annuleren", "Important verbs for appointments and problems", "annuleren", "to cancel (formal)"),
   v("verzetten", "Important verbs for appointments and problems", "verzetten", "to reschedule"),
   v("bevestigen", "Important verbs for appointments and problems", "bevestigen", "to confirm"),
   v("aanvragen", "Important verbs for appointments and problems", "aanvragen", "to apply for|to request"),
@@ -242,10 +242,10 @@ export const WORDS: Word[] = [
   v("zich-voelen", "Emotions, opinions and daily situations", "zich voelen", "to feel"),
   v("zich-vervelen", "Emotions, opinions and daily situations", "zich vervelen", "to be bored"),
   v("zich-vergissen", "Emotions, opinions and daily situations", "zich vergissen", "to make a mistake"),
-  v("zich-herinneren", "Emotions, opinions and daily situations", "zich herinneren", "to remember"),
+  v("zich-herinneren", "Emotions, opinions and daily situations", "zich herinneren", "to remember (recall a memory)"),
   v("zich-voorstellen", "Emotions, opinions and daily situations", "zich voorstellen", "to introduce oneself|to imagine"),
   v("zich-zorgen-maken", "Emotions, opinions and daily situations", "zich zorgen maken", "to worry"),
-  v("zich-aanmelden", "Emotions, opinions and daily situations", "zich aanmelden", "to register"),
+  v("zich-aanmelden", "Emotions, opinions and daily situations", "zich aanmelden", "to register (sign up or check in at a desk)"),
   v("zich-afmelden", "Emotions, opinions and daily situations", "zich afmelden", "to unregister"),
   v("zich-voorbereiden", "Emotions, opinions and daily situations", "zich voorbereiden", "to prepare oneself"),
   v("zich-gedragen", "Emotions, opinions and daily situations", "zich gedragen", "to behave"),
@@ -585,7 +585,7 @@ export const WORDS: Word[] = [
   n("vergunning", "City and public services", "de vergunning", "permit"),
   n("belasting", "City and public services", "de belasting", "tax"),
   n("brief", "City and public services", "de brief", "letter"),
-  n("aanvraag", "City and public services", "de aanvraag", "application"),
+  n("aanvraag", "City and public services", "de aanvraag", "application (formal request)"),
 
   // Nouns: Technology and communication
   n("telefoon", "Technology and communication", "de telefoon", "telephone"),
@@ -612,7 +612,7 @@ export const WORDS: Word[] = [
   n("foto", "Technology and communication", "de foto", "photo"),
   n("document", "Technology and communication", "het document", "document"),
   n("bestand", "Technology and communication", "het bestand", "file"),
-  n("app", "Technology and communication", "de app", "application"),
+  n("app", "Technology and communication", "de app", "(software) application"),
 
   // Nouns: Leisure and social life
   n("hobby", "Leisure and social life", "de hobby", "hobby"),
