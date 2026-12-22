@@ -148,6 +148,26 @@ describe("missing is shared between filters", () => {
     expect(s.queue).toEqual(["huis"]);
   });
 
+  it("a saved round that lacks misses from a finished All is finished too", () => {
+    const saved: DeckState = {
+      ...deck([]), missed: ["dag", "huis", "eten"], total: 3,
+      parked: {
+        n: { queue: ["huis"], known: [], missed: ["dag"], total: 2, round: 1 },
+        v: { queue: ["eten"], known: [], missed: [], total: 1, round: 1 },
+      },
+    };
+    const verbs = run(saved, { type: "setType", filter: "v", queue: [] });
+    expect(verbs).toMatchObject({ queue: [], missed: ["eten"], round: 1 });
+    // All is parked now, and still counts.
+    expect(run(verbs, to("n"))).toMatchObject({ queue: [], missed: ["dag", "huis"], round: 1 });
+  });
+
+  it("a filter a round ahead keeps its cards", () => {
+    let s = run(deck(["huis"]), wrong, to("n", ["huis"]));
+    s = run(s, { type: "nextRound", queue: s.missed }, to("all"), to("n"));
+    expect(s).toMatchObject({ queue: ["huis"], missed: [], round: 2 });
+  });
+
   it("undoing a miss puts the word back in the other filter's round", () => {
     const s = run(deck(["dag", "huis"]), to("n", ["huis", "dag"]), wrong, { type: "undo" }, to("all"));
     expect(s).toMatchObject({ queue: ["dag", "huis"], missed: [] });

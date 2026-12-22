@@ -130,23 +130,21 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
       if (a.filter === s.type) return s;
       const { [a.filter]: resume, ...others } = s.parked;
       const next: DeckState = { ...s, type: a.filter, parked: { ...others, [s.type]: progressOf(s) } };
-      if (!resume) {
-        const fresh = startRound(next, a.queue, 1);
-        // Words missed under another filter wait for the next round here too.
-        const missed = new Set(Object.values(next.parked).flatMap((p) => p.missed));
-        return {
-          ...fresh,
-          queue: fresh.queue.filter((id) => !missed.has(id)),
-          missed: fresh.queue.filter((id) => missed.has(id)),
-        };
-      }
+      const round = resume ?? progressOf(startRound(next, a.queue, 1));
+      // Words missed under another filter wait for the next round here too, unless this filter is already a round ahead.
+      // Checked on every switch, not only when grading: progress saved by older versions can lack those misses.
+      const missedElsewhere = new Set(
+        Object.values(next.parked).filter((p) => p.round >= round.round).flatMap((p) => p.missed),
+      );
       // Words learned under another filter since this one was parked drop out of its round.
+      const queue = keep(round.queue, s.learned);
+      const missed = keep(round.missed, s.learned);
       return {
         ...next,
-        ...resume,
-        queue: keep(resume.queue, s.learned),
-        known: keep(resume.known),
-        missed: keep(resume.missed, s.learned),
+        ...round,
+        queue: queue.filter((id) => !missedElsewhere.has(id)),
+        known: keep(round.known),
+        missed: [...missed, ...queue.filter((id) => missedElsewhere.has(id))],
         step: s.step + 1,
         history: [],
       };

@@ -110,7 +110,8 @@ export default function App() {
 
       <main>
         <div className="bar">
-          <div className="fill" style={{ width: deck.total ? `${((known + missed) / deck.total) * 100}%` : 0 }} />
+          {/* Counts what is left, since words learned under another filter leave the round without being graded here. */}
+          <div className="fill" style={{ width: deck.total ? `${(1 - deck.queue.length / deck.total) * 100}%` : 0 }} />
         </div>
 
         <section className="stage" aria-live="polite">
