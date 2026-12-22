@@ -23,7 +23,7 @@ h1{font:800 clamp(28px,6vw,40px)/1.05 Archivo,sans-serif;margin:0;letter-spacing
 
 .account{width:100%;max-width:640px;padding:4px 16px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-size:14px}
 .account button{font-size:14px;min-height:40px;padding:0 12px}
-.account button:disabled{opacity:.5;cursor:default}
+button:disabled{opacity:.45;cursor:default}
 
 .controls{width:100%;max-width:640px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px}
 .seg{display:flex;background:rgb(255 255 255 / .12);border-radius:12px;padding:3px}
@@ -73,6 +73,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .actions button{flex:1}
 .actions .no{background:var(--red)}
 .actions .yes{background:var(--green)}
+.extras{display:flex;justify-content:center;gap:10px}
+.extras button{font-size:14px;min-height:40px;padding:0 14px}
 .tip{margin:0;font-size:14px;opacity:.75;text-align:center}
 
 @media (prefers-reduced-motion:reduce){.inner,.fill{transition:none}}

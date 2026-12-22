@@ -4,8 +4,10 @@ Flashcards for learning Dutch nouns and verbs. React + TypeScript + Vite.
 
 - Swipe right if you knew it, left to see it again (or ← / → keys); tap or Space to flip.
 - English → Dutch or Dutch → English; all words, nouns only, or verbs only.
-- Type mode: type the answer and it gets checked. Forgives case, accents, a one-letter typo,
-  and a missing "to"/"the"; a noun without its article counts with a reminder, a wrong article doesn't.
+- Type mode: type the answer and it gets checked. A word is learned only if you write it exactly like the
+  answer, with its article (or "to"), capitals and accents. Text in brackets is optional.
+- Undo last card (or Ctrl/Cmd+Z) takes back a grade, card by card to the start of the round.
+- Reset progress forgets every learned word, for nouns and verbs, after asking you to confirm.
 
 ## Run
 

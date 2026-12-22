@@ -1,7 +1,7 @@
 import { keep, type DeckState, type Progress, type TypeFilter } from "./deck";
 
 /** Everything synced except `learned`: the last device to write wins. */
-export type Position = Omit<DeckState, "learned" | "step">;
+export type Position = Omit<DeckState, "learned" | "step" | "history">;
 
 /** What a user's cloud document holds. */
 export interface CloudDeck {

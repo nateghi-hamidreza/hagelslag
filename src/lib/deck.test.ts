@@ -125,3 +125,39 @@ describe("learning is shared between filters", () => {
     expect(s.queue).toEqual(["huis"]);
   });
 });
+
+describe("undo", () => {
+  const undo: DeckAction = { type: "undo" };
+
+  it("puts a card graded right back on top and forgets it", () => {
+    const s = run(deck(["dag", "huis"]), right, undo);
+    expect(s).toMatchObject({ queue: ["dag", "huis"], known: [], learned: [], step: 2 });
+  });
+
+  it("goes back card by card, misses included", () => {
+    let s = run(deck(["dag", "huis"]), right, wrong, undo);
+    expect(s).toMatchObject({ queue: ["huis"], missed: [], learned: ["dag"] });
+    s = run(s, undo);
+    expect(s).toMatchObject({ queue: ["dag", "huis"], learned: [] });
+    expect(run(s, undo)).toBe(s);
+  });
+
+  it("stops at the start of a round and when switching filter", () => {
+    const end = run(deck(["dag"]), wrong);
+    const next = run(end, { type: "nextRound", queue: end.missed });
+    expect(run(next, undo)).toBe(next);
+    let s = run(deck(["dag", "huis"]), right, { type: "setType", filter: "v", queue: ["eten"] });
+    expect(run(s, undo)).toBe(s);
+    s = run(s, right, { type: "setType", filter: "all", queue: [] });
+    expect(run(s, undo)).toBe(s);
+  });
+});
+
+describe("reset", () => {
+  it("forgets every filter's progress but keeps the settings", () => {
+    let s = run(deck(["dag", "eten"]), right, right, { type: "setMode", mode: "type" }, { type: "setType", filter: "v", queue: ["eten"] });
+    s = run(s, { type: "reset", queue: ["eten", "lopen"] });
+    expect(s).toMatchObject({ type: "v", mode: "type", learned: [], parked: {}, round: 1, queue: ["eten", "lopen"], known: [], missed: [] });
+    expect(run(s, { type: "undo" })).toBe(s);
+  });
+});

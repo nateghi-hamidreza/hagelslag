@@ -28,7 +28,7 @@ export function Account({ status, ready, onSignIn, onSignOut }: Props) {
   }
   return (
     <div className="account">
-      <span>{status === "synced" ? "Progress saved to your account" : "Saving to your account…"}</span>
+      <span>{status === "synced" ? "Progress saved to your account" : status === "restoring" ? "Loading your progress…" : "Saving to your account…"}</span>
       <button onClick={onSignOut}>Sign out</button>
     </div>
   );

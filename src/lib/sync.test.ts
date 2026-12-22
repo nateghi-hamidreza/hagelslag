@@ -19,6 +19,13 @@ describe("diff", () => {
     expect(diff(sorted, cloud)).toBeNull();
   });
 
+  it("takes an undone word out of the account, and never uploads the undo history", () => {
+    const graded = right(deck(["dag", "huis"]));
+    const change = diff(toCloud(graded), toCloud(deckReducer(graded, { type: "undo" })));
+    expect(change).toMatchObject({ added: [], removed: ["dag"], position: { queue: ["dag", "huis"] } });
+    expect(change!.position).not.toHaveProperty("history");
+  });
+
   it("lists words learned and forgotten", () => {
     const change = diff(toCloud(deck([], ["dag", "huis"])), toCloud(deck([], ["huis", "boek"])));
     expect(change).toEqual({ position: null, added: ["boek"], removed: ["dag"] });

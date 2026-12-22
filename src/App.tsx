@@ -24,8 +24,13 @@ export default function App() {
 
   const word = WORDS_BY_ID[deck.queue[0]];
 
+  /** The card whose typed answer was right: in type mode nothing else counts as learned. */
+  const cardId = `${deck.step}-${deck.dir}`;
+  const [rightFor, setRightFor] = useState<string | null>(null);
+  const canPass = deck.mode === "swipe" || rightFor === cardId;
+
   const grade = useCallback((ok: boolean) => {
-    if (exiting.current) return;
+    if (exiting.current || (ok && !canPass)) return;
     exiting.current = true;
     setExit(ok ? "yes" : "no");
     setTimeout(() => {
@@ -33,11 +38,28 @@ export default function App() {
       setExit(null);
       exiting.current = false;
     }, EXIT_MS);
+  }, [canPass]);
+
+  const canUndo = Boolean(deck.history?.length);
+  const undo = useCallback(() => {
+    if (!exiting.current) dispatch({ type: "undo" });
   }, []);
+
+  const reset = () => {
+    if (exiting.current) return;
+    if (!confirm("Reset all progress? Every learned word, nouns and verbs, goes back into the deck. This can't be undone.")) return;
+    dispatch({ type: "reset", queue: shuffle(idsFor(deck.type)) });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!word || (e.target as HTMLElement).matches("input, textarea")) return;
+      if ((e.target as HTMLElement).matches("input, textarea")) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (!word) return;
       if (e.key === "ArrowRight") grade(true);
       else if (e.key === "ArrowLeft") grade(false);
       else if (e.key === " ") {
@@ -47,7 +69,7 @@ export default function App() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [word, grade, toggleFlip]);
+  }, [word, grade, toggleFlip, undo]);
 
   const known = deck.known.length;
   const missed = deck.missed.length;
@@ -133,7 +155,16 @@ export default function App() {
         </section>
 
         {word && deck.mode === "type" && (
-          <AnswerForm key={`${cardKey}-${deck.dir}`} word={word} dir={deck.dir} onChecked={() => setFlippedAt(deck.step)} onNext={grade} />
+          <AnswerForm
+            key={cardId}
+            word={word}
+            dir={deck.dir}
+            onChecked={(r) => {
+              setFlippedAt(deck.step);
+              if (r.ok) setRightFor(cardId);
+            }}
+            onNext={grade}
+          />
         )}
 
         {word && (
@@ -141,15 +172,21 @@ export default function App() {
             <div className="actions">
               <button className="no" onClick={() => grade(false)}>← Again</button>
               {deck.mode === "swipe" && <button onClick={toggleFlip}>Flip</button>}
-              <button className="yes" onClick={() => grade(true)}>Got it →</button>
+              <button className="yes" disabled={!canPass} onClick={() => grade(true)}>Got it →</button>
             </div>
             <p className="tip">
               {deck.mode === "swipe"
                 ? "Tap the card to flip. Swipe right if you knew it, left to save it for the next round."
-                : "Type and press Enter to check, Enter again for the next card. You can still swipe."}
+                : "Type and press Enter to check, Enter again for the next card. Only an exact answer counts, including de or het."}
             </p>
           </>
         )}
+
+        <div className="extras">
+          <button disabled={!canUndo} onClick={undo}>Undo last card</button>
+          {/* Until the account's deck has arrived, it would bring the old progress straight back. */}
+          <button disabled={sync.status === "loading" || sync.status === "restoring"} onClick={reset}>Reset progress</button>
+        </div>
       </main>
     </>
   );

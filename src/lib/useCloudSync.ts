@@ -5,7 +5,7 @@ import { diff, merge, toCloud, type CloudDeck } from "./sync";
 /** Without a Firebase project the app still works, but progress lasts only until the page closes. */
 const ENABLED = Boolean(import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
-export type SyncStatus = "off" | "loading" | "signedOut" | "syncing" | "synced" | "error";
+export type SyncStatus = "off" | "loading" | "signedOut" | "restoring" | "syncing" | "synced" | "error";
 
 type Cloud = typeof import("./firebase");
 
@@ -72,7 +72,7 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
         setStatus(settled ? "synced" : "syncing");
       };
 
-      setStatus("syncing");
+      setStatus("restoring");
       const unwatch = cloud.watchDeck(uid, (d, settled) => {
         if (stopped) return;
         remote = { deck: d, settled };

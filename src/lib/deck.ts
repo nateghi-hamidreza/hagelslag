@@ -28,6 +28,8 @@ export interface DeckState extends Progress {
   learned: string[];
   /** Rounds of the filters not on screen, to pick up again when you switch back. */
   parked: Partial<Record<TypeFilter, Progress>>;
+  /** This round's grades that can still be undone, oldest first. Lives only in this page, not in the cloud. */
+  history?: { id: string; ok: boolean }[];
 }
 
 const progressOf = ({ queue, known, missed, total, round }: DeckState): Progress => ({ queue, known, missed, total, round });
@@ -40,6 +42,10 @@ export const keep = (ids: string[] | undefined, skip: string[] = []) => {
 
 export type DeckAction =
   | { type: "grade"; ok: boolean }
+  /** Take back the last grade: the card returns to the top, and is no longer learned if it was. */
+  | { type: "undo" }
+  /** Forget everything learned, under every filter, and start round 1 with these cards. */
+  | { type: "reset"; queue: string[] }
   /** Forget what was learned under this filter and start again from round 1 with these cards. */
   | { type: "newRound"; queue: string[] }
   /** Start the next round with this round's missed cards (already shuffled). */
@@ -65,7 +71,7 @@ export const idsFor = (filter: TypeFilter): string[] =>
 
 const startRound = (s: DeckState, ids: string[], round: number): DeckState => {
   const queue = keep(ids, s.learned);
-  return { ...s, queue, known: [], missed: [], total: queue.length, round, step: s.step + 1 };
+  return { ...s, queue, known: [], missed: [], total: queue.length, round, step: s.step + 1, history: [] };
 };
 
 /** How many of this filter's words are learned, out of how many. */
@@ -81,10 +87,27 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
       const [id, ...rest] = s.queue;
       if (!id) return s;
       // Either way the card leaves this round; missed ones wait for the next round.
+      const next = { ...s, queue: rest, step: s.step + 1, history: [...(s.history ?? []), { id, ok: a.ok }] };
       return a.ok
-        ? { ...s, queue: rest, known: [...s.known, id], learned: [...s.learned, id], step: s.step + 1 }
-        : { ...s, queue: rest, missed: [...s.missed, id], step: s.step + 1 };
+        ? { ...next, known: [...s.known, id], learned: [...s.learned, id] }
+        : { ...next, missed: [...s.missed, id] };
     }
+    case "undo": {
+      const last = s.history?.at(-1);
+      if (!last) return s;
+      const others = (ids: string[]) => ids.filter((id) => id !== last.id);
+      return {
+        ...s,
+        queue: [last.id, ...s.queue],
+        known: others(s.known),
+        missed: others(s.missed),
+        learned: last.ok ? others(s.learned) : s.learned,
+        step: s.step + 1,
+        history: s.history!.slice(0, -1),
+      };
+    }
+    case "reset":
+      return startRound({ ...s, learned: [], parked: {} }, a.queue, 1);
     case "newRound": {
       // Other filters' parked rounds were built without these words, so they start afresh too.
       const forget = new Set(idsFor(s.type));
@@ -105,6 +128,7 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
         known: keep(resume.known),
         missed: keep(resume.missed, s.learned),
         step: s.step + 1,
+        history: [],
       };
     }
     case "setDir":
