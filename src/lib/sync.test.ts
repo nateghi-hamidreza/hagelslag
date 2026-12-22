@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deckReducer, type DeckState } from "./deck";
-import { diff, merge, mergeFor, toCloud } from "./sync";
+import { diff, merge, toCloud } from "./sync";
 
 const deck = (queue: string[], learned: string[] = []): DeckState => ({
   dir: "en-nl", type: "all", mode: "swipe", queue, known: [], missed: [],
@@ -56,14 +56,5 @@ describe("merge", () => {
   it("leaves the card alone when nothing changed", () => {
     const local = { ...deck(["dag"]), step: 7 };
     expect(merge(toCloud(local), toCloud(local), local)).toEqual(local);
-  });
-});
-
-describe("mergeFor", () => {
-  it("does not carry one account's progress into another", () => {
-    const local = deck(["boek"], ["dag", "huis"]);
-    const base = { uid: "a", deck: toCloud(local) };
-    expect(mergeFor("b", null, base, local).learned).toEqual([]);
-    expect(mergeFor("b", toCloud(deck(["dag"], ["boek"])), base, local).learned).toEqual(["boek"]);
   });
 });

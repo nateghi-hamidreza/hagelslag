@@ -4,7 +4,7 @@ import { AnswerForm } from "./components/AnswerForm";
 import { Segmented } from "./components/Controls";
 import { FlashCard, type Exit } from "./components/FlashCard";
 import { WORDS_BY_ID } from "./data/words";
-import { deckReducer, idsFor, learnedOf, loadDeck, saveDeck, shuffle, type Mode, type TypeFilter } from "./lib/deck";
+import { deckReducer, freshDeck, idsFor, learnedOf, shuffle, type Mode, type TypeFilter } from "./lib/deck";
 import type { Direction } from "./lib/check";
 import { useCloudSync } from "./lib/useCloudSync";
 
@@ -12,7 +12,7 @@ import { useCloudSync } from "./lib/useCloudSync";
 const EXIT_MS = 260;
 
 export default function App() {
-  const [deck, dispatch] = useReducer(deckReducer, undefined, loadDeck);
+  const [deck, dispatch] = useReducer(deckReducer, undefined, freshDeck);
   // The card is flipped only while flippedAt matches the current step, so a new card always starts face up.
   const [flippedAt, setFlippedAt] = useState<number | null>(null);
   const flipped = flippedAt === deck.step;
@@ -20,7 +20,6 @@ export default function App() {
   const [exit, setExit] = useState<Exit>(null);
   const exiting = useRef(false);
 
-  useEffect(() => saveDeck(deck), [deck]);
   const sync = useCloudSync(deck, dispatch);
 
   const word = WORDS_BY_ID[deck.queue[0]];

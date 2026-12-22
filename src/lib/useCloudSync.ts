@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
-import type { DeckAction, DeckState } from "./deck";
-import { diff, loadBase, mergeFor, saveBase, toCloud, type Base, type CloudDeck } from "./sync";
+import { freshDeck, type DeckAction, type DeckState } from "./deck";
+import { diff, merge, toCloud, type CloudDeck } from "./sync";
 
-/** Without a Firebase project the app keeps working on localStorage alone. */
+/** Without a Firebase project the app still works, but progress lasts only until the page closes. */
 const ENABLED = Boolean(import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
 export type SyncStatus = "off" | "loading" | "signedOut" | "syncing" | "synced" | "error";
@@ -29,11 +29,12 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
 
   useEffect(() => {
     if (!cloud) return;
-    let unfollow = () => {};
+    let unfollow: (() => void) | null = null;
 
     const follow = (uid: string) => {
       let stopped = false;
-      let base: Base | null = loadBase();
+      /** The last deck this page had in common with the account. */
+      let base: CloudDeck | null = null;
       let remote: { deck: CloudDeck | null; settled: boolean } | null = null;
       let unsent = 0;
 
@@ -47,7 +48,7 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
       const send = (from: CloudDeck | null) => {
         const to = toCloud(latest.current);
         const change = diff(from, to);
-        base = { uid, deck: to };
+        base = to;
         if (!change) return;
         unsent++;
         setStatus("syncing");
@@ -61,15 +62,13 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
         // While writes are under way a snapshot may predate them, and would undo the last card.
         if (!remote || unsent) return;
         const { deck: theirs, settled } = remote;
-        const merged = mergeFor(uid, theirs, base, latest.current);
+        const merged = merge(theirs, base, latest.current);
         if (diff(toCloud(latest.current), toCloud(merged))) {
           latest.current = merged;
           dispatch({ type: "load", deck: merged });
         }
         send(theirs);
         if (unsent) return;
-        // Saved only once the server has it all, so a failed write is retried instead of taken for synced.
-        if (settled) saveBase({ uid, deck: toCloud(latest.current) });
         setStatus(settled ? "synced" : "syncing");
       };
 
@@ -81,7 +80,7 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
       }, fail);
       // Until the first snapshot there is nothing to compare with; receive() picks up changes made before it.
       push.current = () => {
-        if (remote && base) send(base.deck);
+        if (remote && base) send(base);
       };
       const stop = () => {
         stopped = true;
@@ -92,14 +91,19 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
     };
 
     const unwatchUser = cloud.watchUser((uid) => {
-      unfollow();
-      unfollow = () => {};
+      if (unfollow) {
+        unfollow();
+        unfollow = null;
+        // The deck belongs to the account that just left.
+        latest.current = { ...freshDeck(), step: latest.current.step + 1 };
+        dispatch({ type: "load", deck: latest.current });
+      }
       if (uid) unfollow = follow(uid);
       else setStatus("signedOut");
     });
     return () => {
       unwatchUser();
-      unfollow();
+      unfollow?.();
     };
   }, [cloud, dispatch]);
 

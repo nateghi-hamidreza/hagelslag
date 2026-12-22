@@ -16,10 +16,11 @@ npm run dev
 
 `npm test` runs the tests, `npm run typecheck` the type checker, `npm run build` a production build into `dist/`.
 
-## Sync across devices (optional)
+## Saving progress (optional)
 
-Progress is saved in the browser. With a Firebase project it is also saved to your Google account;
-the free Spark plan is enough. Without one, the sign-in button stays hidden.
+Progress is saved only to your Google account, through a Firebase project; the free Spark plan is enough.
+Nothing is saved in the browser: signed out, or without a project (which hides the sign-in button),
+progress is gone when the page closes.
 
 1. Create a project at <https://console.firebase.google.com> and add a web app to it.
 2. Authentication > Sign-in method: enable Google. Under Settings > Authorized domains, add your production domain.
@@ -37,7 +38,7 @@ To develop without a project, run `npx firebase-tools emulators:start --project 
 - `src/data/words.ts`: the word list: 638 verbs and nouns from the *Dutch A2 Spreken Vocabulary* list (DUO A2 inburgering), grouped by topic.
   Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
-- `src/lib/deck.ts`: deck state (reducer) and saving to localStorage.
+- `src/lib/deck.ts`: deck state (reducer).
 - `src/lib/sync.ts`: merging this device's deck with the cloud one; `useCloudSync.ts` runs it, `firebase.ts` holds the SDK calls.
 - `firestore.rules`: lets each user reach only their own deck.
 - `src/components/`: `Account` (sign-in), `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

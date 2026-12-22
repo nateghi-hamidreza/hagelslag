@@ -13,7 +13,7 @@ export function Account({ status, ready, onSignIn, onSignOut }: Props) {
   if (status === "error") {
     return (
       <div className="account" role="alert">
-        <span>Sync isn't working. Progress is still saved on this device.</span>
+        <span>Sync isn't working. New progress isn't being saved.</span>
         <button onClick={() => location.reload()}>Try again</button>
       </div>
     );
@@ -21,7 +21,7 @@ export function Account({ status, ready, onSignIn, onSignOut }: Props) {
   if (status === "loading" || status === "signedOut") {
     return (
       <div className="account">
-        <span>Sign in to keep your progress on every device.</span>
+        <span>Sign in to save your progress.</span>
         <button disabled={!ready || status === "loading"} onClick={onSignIn}>Sign in with Google</button>
       </div>
     );

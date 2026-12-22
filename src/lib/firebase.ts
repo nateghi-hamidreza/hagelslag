@@ -1,8 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import {
-  arrayRemove, arrayUnion, connectFirestoreEmulator, doc, initializeFirestore, onSnapshot, persistentLocalCache,
-  persistentMultipleTabManager, writeBatch,
+  arrayRemove, arrayUnion, connectFirestoreEmulator, doc, getFirestore, onSnapshot, waitForPendingWrites, writeBatch,
 } from "firebase/firestore";
 import type { Change, CloudDeck } from "./sync";
 
@@ -15,7 +14,8 @@ const app = initializeApp({
   appId: env.VITE_FIREBASE_APP_ID,
 });
 const auth = getAuth(app);
-const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+// The default cache is in memory, so no progress is left in the browser.
+const db = getFirestore(app);
 
 if (env.DEV && env.VITE_FIREBASE_EMULATOR) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099");
@@ -26,7 +26,11 @@ export const watchUser = (onUser: (uid: string | null) => void) => onAuthStateCh
 
 export const signIn = () => signInWithPopup(auth, new GoogleAuthProvider());
 
-export const leave = () => signOut(auth);
+/** Gives the last cards a moment to reach the server, since nothing else keeps them; offline, signs out anyway. */
+export async function leave(): Promise<void> {
+  await Promise.race([waitForPendingWrites(db), new Promise((done) => setTimeout(done, 3000))]);
+  await signOut(auth);
+}
 
 const deckRef = (uid: string) => doc(db, "decks", uid);
 
@@ -43,7 +47,7 @@ export const watchDeck = (uid: string, onDeck: (deck: CloudDeck | null, settled:
     onError,
   );
 
-/** Resolves once the server has the change; offline, it waits and is sent later. */
+/** Resolves once the server has the change; offline, it waits and is sent later if the page stays open. */
 export function writeDeck(uid: string, { position, added, removed }: Change): Promise<void> {
   const batch = writeBatch(db);
   const ref = deckRef(uid);

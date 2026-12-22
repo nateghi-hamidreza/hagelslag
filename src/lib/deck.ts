@@ -116,9 +116,6 @@ export function deckReducer(s: DeckState, a: DeckAction): DeckState {
   }
 }
 
-// v2: new word list from the A2 Spreken vocabulary; old rounds start fresh.
-const STORAGE_KEY = "hagelslag.deck.v2";
-
 const EMPTY: DeckState = {
   dir: "en-nl", type: "all", mode: "swipe", queue: [], known: [], missed: [], total: 0, round: 1, step: 0,
   learned: [], parked: {},
@@ -126,44 +123,3 @@ const EMPTY: DeckState = {
 
 /** Round 1 with every word, nothing learned. */
 export const freshDeck = (): DeckState => startRound(EMPTY, shuffle(idsFor("all")), 1);
-
-export function loadDeck(): DeckState {
-  const fresh = EMPTY;
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<DeckState> | null;
-    if (saved && Array.isArray(saved.queue)) {
-      const queue = saved.queue.filter((id) => id in WORDS_BY_ID);
-      // Saves from before rounds existed could hold a missed card in both lists.
-      const missed = (saved.missed ?? []).filter((id) => id in WORDS_BY_ID && !queue.includes(id));
-      const parked = saved.parked ?? {};
-      const type = saved.type ?? fresh.type;
-      const learned = Array.isArray(saved.learned)
-        ? keep(saved.learned)
-        : learnedBefore([[type, { queue, missed }], ...Object.entries(parked)] as [TypeFilter, Pick<Progress, "queue" | "missed">][]);
-      const { deckSize: _, ...rest } = saved as Partial<DeckState> & { deckSize?: number };
-      // A word learned under one filter can still sit in another's round in older saves.
-      return { ...fresh, ...rest, queue: keep(queue, learned), missed: keep(missed, learned), learned, parked };
-    }
-  } catch {
-    // storage unavailable or corrupt: start fresh
-  }
-  return freshDeck();
-}
-
-/** Saves from before `learned` existed: a filter's words not left in its round were learned. */
-function learnedBefore(decks: [TypeFilter, Pick<Progress, "queue" | "missed">][]): string[] {
-  const learned = new Set<string>();
-  for (const [filter, p] of decks) {
-    const left = new Set([...(p.queue ?? []), ...(p.missed ?? [])]);
-    for (const id of idsFor(filter)) if (!left.has(id)) learned.add(id);
-  }
-  return [...learned];
-}
-
-export function saveDeck(s: DeckState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-  } catch {
-    // ignore: progress just won't persist
-  }
-}

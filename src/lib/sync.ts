@@ -1,4 +1,4 @@
-import { freshDeck, keep, type DeckState, type Progress, type TypeFilter } from "./deck";
+import { keep, type DeckState, type Progress, type TypeFilter } from "./deck";
 
 /** Everything synced except `learned`: the last device to write wins. */
 export type Position = Omit<DeckState, "learned" | "step">;
@@ -47,7 +47,7 @@ export function diff(from: CloudDeck | null, to: CloudDeck): Change | null {
 
 /**
  * Replays what this device did since `base` (the last deck it had in common with the cloud) on top of `remote`.
- * Without a base this device never synced, so its learned words are added to whatever the account already has.
+ * Without a base nothing was synced since the page opened, so its learned words are added to whatever the account already has.
  */
 export function merge(remote: CloudDeck | null, base: CloudDeck | null, local: DeckState): DeckState {
   if (!remote) return local;
@@ -57,35 +57,4 @@ export function merge(remote: CloudDeck | null, base: CloudDeck | null, local: D
   const position = positionOf({ ...from, queue: keep(from.queue, learned), missed: keep(from.missed, learned), known: keep(from.known) });
   // A new step remounts the card, so only take one when the round really changed.
   return { ...position, learned, step: samePosition(position, local) ? local.step : local.step + 1 };
-}
-
-/** The last deck this browser had in common with an account. */
-export interface Base {
-  uid: string;
-  deck: CloudDeck;
-}
-
-/** The deck to show after `uid` signs in. Another account's progress is never carried over. */
-export function mergeFor(uid: string, remote: CloudDeck | null, base: Base | null, local: DeckState): DeckState {
-  if (!base || base.uid === uid) return merge(remote, base?.deck ?? null, local);
-  const fresh = { ...freshDeck(), step: local.step + 1 };
-  return remote ? merge(remote, toCloud(fresh), fresh) : fresh;
-}
-
-const BASE_KEY = "hagelslag.sync.v1";
-
-export function loadBase(): Base | null {
-  try {
-    return JSON.parse(localStorage.getItem(BASE_KEY) ?? "null") as Base | null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveBase(base: Base): void {
-  try {
-    localStorage.setItem(BASE_KEY, JSON.stringify(base));
-  } catch {
-    // ignore: the next sign-in merges as if this browser were new
-  }
 }
