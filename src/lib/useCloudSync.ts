@@ -62,7 +62,7 @@ export function useCloudSync(rules: Deck, deck: DeckState, dispatch: Dispatch<De
         // While writes are under way a snapshot may predate them, and would undo the last card.
         if (!remote || unsent) return;
         const { deck: theirs, settled } = remote;
-        const merged = merge(theirs, base, latest.current);
+        const merged = merge(rules, theirs, base, latest.current);
         if (diff(toCloud(latest.current), toCloud(merged))) {
           latest.current = merged;
           dispatch({ type: "load", deck: merged });

@@ -53,6 +53,9 @@ export type DeckAction =
   /** Swap in a deck merged with the one saved in the cloud. */
   | { type: "load"; deck: DeckState };
 
+/** The part of a deck that says where you are: everything saved to the account except the learned words. */
+export type Position = Omit<DeckState, "learned" | "step" | "seed" | "history">;
+
 /** What to show about the current round. */
 export interface Readout {
   /** The word on screen, if the round isn't over. */
@@ -184,6 +187,18 @@ export function createDeck(words: Word[]) {
     }
   }
 
+  /** Moves this device's deck to another position and learned list, such as the account's, keeping the round rules true. */
+  function adopt(s: DeckState, position: Position, learned: string[]): DeckState {
+    const done = new Set(learned);
+    const exists = (id: string) => byId.has(id);
+    const toLearn = (id: string) => exists(id) && !done.has(id);
+    const prune = (r: Round): Round => ({
+      ...roundOf(r), queue: r.queue.filter(toLearn), known: r.known.filter(exists), missed: r.missed.filter(toLearn),
+    });
+    const { dir, type, mode, parked } = position;
+    return { dir, type, mode, ...prune(position), parked: mapRounds(parked, prune), learned, step: s.step, seed: s.seed };
+  }
+
   function read(s: DeckState): Readout {
     const done = new Set(s.learned);
     const ids = idsFor(s.type);
@@ -202,7 +217,7 @@ export function createDeck(words: Word[]) {
     };
   }
 
-  return { fresh, reducer, read };
+  return { fresh, reducer, read, adopt };
 }
 
 export type Deck = ReturnType<typeof createDeck>;

@@ -1,11 +1,8 @@
-import { WORDS_BY_ID } from "../data/words";
-import type { DeckState, Round, TypeFilter } from "./deck";
-
-/** Everything synced except `learned`: the last device to write wins. */
-export type Position = Omit<DeckState, "learned" | "step" | "seed" | "history">;
+import type { Deck, DeckState, Position, Round, TypeFilter } from "./deck";
 
 /** What a user's cloud document holds. */
 export interface CloudDeck {
+  /** The last device to write wins. */
   position: Position;
   /** Changed by adding and removing ids, so two devices don't overwrite each other's words. */
   learned: string[];
@@ -36,12 +33,6 @@ const without = (ids: string[], drop: string[]) => {
 
 export const toCloud = (s: DeckState): CloudDeck => ({ position: positionOf(s), learned: s.learned });
 
-/** Drops learned words, and ids that no longer exist. */
-const prune = (r: Round, learned: string[]): Round => {
-  const exists = (id: string) => id in WORDS_BY_ID;
-  return { ...r, queue: without(r.queue, learned).filter(exists), missed: without(r.missed, learned).filter(exists), known: r.known.filter(exists) };
-};
-
 /** The change from `from` to `to`, or null if there is nothing to write. */
 export function diff(from: CloudDeck | null, to: CloudDeck): Change | null {
   const change: Change = {
@@ -54,15 +45,14 @@ export function diff(from: CloudDeck | null, to: CloudDeck): Change | null {
 
 /**
  * Replays what this device did since `base` (the last deck it had in common with the cloud) on top of `remote`.
+ * Only decides which learned words and whose position win; the deck applies the round rules to them.
  * Without a base nothing was synced since the page opened, so its learned words are added to whatever the account already has.
  */
-export function merge(remote: CloudDeck | null, base: CloudDeck | null, local: DeckState): DeckState {
+export function merge(rules: Deck, remote: CloudDeck | null, base: CloudDeck | null, local: DeckState): DeckState {
   if (!remote) return local;
   const mine = diff(base, toCloud(local));
   const learned = [...new Set([...without(remote.learned, mine?.removed ?? []), ...(mine?.added ?? [])])];
-  const from = base && mine?.position ? mine.position : remote.position;
-  const parked = Object.fromEntries(Object.entries(from.parked).map(([filter, r]) => [filter, prune(r, learned)]));
-  const position = positionOf({ ...from, ...prune(from, learned), parked });
+  const merged = rules.adopt(local, base && mine?.position ? mine.position : remote.position, learned);
   // A new step remounts the card, so only take one when the round really changed.
-  return { ...position, learned, seed: local.seed, step: samePosition(position, local) ? local.step : local.step + 1 };
+  return samePosition(merged, local) ? merged : { ...merged, step: local.step + 1 };
 }
