@@ -5,8 +5,32 @@ Flash cards for learning Dutch words, worked through in passes until every word 
 ## Language
 
 **Filter**:
-The group of words being practised: All, Nouns or Verbs.
+The group of words being practised: All, Nouns, Verbs or Other.
 _Avoid_: Deck type, category
+
+**Other**:
+Every word that is neither a noun nor a verb, including short phrases such as "tot ziens".
+_Avoid_: Adjective, adverb, phrase (as separate kinds)
+
+**Built-in word**:
+A word that comes with the app, the same for every learner until they edit it for themselves.
+_Avoid_: Default word, standard word
+
+**Added word**:
+A word the learner put in the app themselves. Only that learner sees it. Deleting it is final.
+_Avoid_: Custom word, own word, user word
+
+**Edited word**:
+A built-in word the learner changed for themselves. It keeps its mark, and its original can be restored.
+_Avoid_: Override, custom word
+
+**Deleted word**:
+A built-in word the learner took out for themselves. It loses its mark and counts nowhere, until it is restored in its original form.
+_Avoid_: Hidden, archived
+
+**Restore**:
+Bring back the original of an edited or deleted word.
+_Avoid_: Reset, undo
 
 **Round**:
 One pass through the words of a filter that are still to be learned. Rounds are not numbered for the learner.
@@ -37,7 +61,7 @@ Forget what is remembered about the words of the current filter and begin its ro
 _Avoid_: Restart, new round
 
 **Reset**:
-Forget every mark and begin again under every filter.
+Forget every mark and begin again under every filter. Added, edited and deleted words stay as they are.
 _Avoid_: Clear, start over
 
 **Account's deck**:
