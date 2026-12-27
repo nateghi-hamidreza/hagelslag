@@ -2,28 +2,28 @@ import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
 import type { Deck, DeckAction, DeckState } from "./deck";
 import { startSync, type Cloud, type Sync, type SyncStatus } from "./sync";
 
-/** Without a Firebase project the app still works, but progress lasts only until the page closes. */
-const ENABLED = Boolean(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+/** Fetches the cloud, or null when there is none: then progress lasts only until the page closes. Must not change between renders. */
+export type LoadCloud = (() => Promise<Cloud>) | null;
 
-/** "off" without a Firebase project, "loading" until its SDK is here and knows who is signed in. */
+/** "off" without a cloud, "loading" until it is here and knows who is signed in. */
 export type AccountStatus = "off" | "loading" | SyncStatus;
 
-/** Loads the Firebase SDK and connects sync to React; the rules of syncing are in sync.ts. */
-export function useCloudSync(rules: Deck, deck: DeckState, dispatch: Dispatch<DeckAction>) {
-  const [status, setStatus] = useState<AccountStatus>(ENABLED ? "loading" : "off");
+/** Loads the cloud and connects sync to React; the rules of syncing are in sync.ts. */
+export function useCloudSync(loadCloud: LoadCloud, rules: Deck, deck: DeckState, dispatch: Dispatch<DeckAction>) {
+  const [status, setStatus] = useState<AccountStatus>(loadCloud ? "loading" : "off");
   const [cloud, setCloud] = useState<Cloud | null>(null);
   const latest = useRef(deck);
   const sync = useRef<Sync | null>(null);
 
   useEffect(() => {
-    if (!ENABLED) return;
+    if (!loadCloud) return;
     let stale = false;
-    // Loaded apart so the cards don't wait for the SDK, and up front so a click can open the popup directly.
-    import("./firebase").then((c) => !stale && setCloud(c), () => !stale && setStatus("error"));
+    // Up front, so a click can open the sign-in popup directly.
+    loadCloud().then((c) => !stale && setCloud(c), () => !stale && setStatus("error"));
     return () => {
       stale = true;
     };
-  }, []);
+  }, [loadCloud]);
 
   useEffect(() => {
     latest.current = deck;

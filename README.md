@@ -16,7 +16,8 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests, `npm run typecheck` the type checker, `npm run build` a production build into `dist/`.
+`npm test` runs the tests (`src/App.test.tsx` uses the screen as a learner would), `npm run typecheck` the type
+checker, `npm run build` a production build into `dist/`.
 
 ## Saving progress (optional)
 
@@ -41,6 +42,7 @@ To develop without a project, run `npx firebase-tools emulators:start --project 
   Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
 - `src/lib/deck.ts`: the round rules: which words a round holds, and what grading, switching filter and starting over do.
+- `src/lib/useProgress.ts`: the one hook the screen uses: what to show, and what the learner can do.
 - `src/lib/sync.ts`: keeping this device's deck in step with the account's: when to send, wait and merge. `useCloudSync.ts` connects it to
   React, `firebase.ts` holds the SDK calls.
 - `firestore.rules`: lets each user reach only their own deck.

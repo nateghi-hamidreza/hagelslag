@@ -1,59 +1,64 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Account } from "./components/Account";
 import { AnswerForm } from "./components/AnswerForm";
 import { Segmented } from "./components/Controls";
-import { FlashCard, type Exit } from "./components/FlashCard";
-import { WORDS } from "./data/words";
-import { createDeck, type Mode, type TypeFilter } from "./lib/deck";
+import { FlashCard } from "./components/FlashCard";
+import type { Word } from "./data/words";
 import type { Direction } from "./lib/check";
-import { useCloudSync } from "./lib/useCloudSync";
+import type { Mode, TypeFilter } from "./lib/deck";
+import type { LoadCloud } from "./lib/useCloudSync";
+import { useProgress } from "./lib/useProgress";
 
 /** How long the fly-off animation runs before the next card shows (ms). */
 const EXIT_MS = 260;
 
-const rules = createDeck(WORDS);
+interface Props {
+  words: Word[];
+  loadCloud: LoadCloud;
+}
 
-export default function App() {
-  const [deck, dispatch] = useReducer(rules.reducer, undefined, () => rules.fresh());
-  // The card is flipped only while flippedAt matches the current step, so a new card always starts face up.
-  const [flippedAt, setFlippedAt] = useState<number | null>(null);
-  const flipped = flippedAt === deck.step;
-  const toggleFlip = useCallback(() => setFlippedAt((f) => (f === deck.step ? null : deck.step)), [deck.step]);
-  const [exit, setExit] = useState<Exit>(null);
-  const exiting = useRef(false);
-
-  const sync = useCloudSync(rules, deck, dispatch);
-
-  const { word, left, right, missed, learned, size, progress, ended } = rules.read(deck);
+export default function App({ words, loadCloud }: Props) {
+  const {
+    card, left, right, missed, learned, size, progress, ended, settings, account, canUndo, canReset,
+    grade: saveGrade, undo: undoGrade, reset: resetAll, nextRound, startOver, setDir, setType, setMode,
+  } = useProgress(words, loadCloud);
   /** Words the next round will hold. */
   const toLearn = size - learned;
-  const wordId = word?.id;
+  const cardKey = card?.key ?? null;
+  const wordId = card?.word.id;
 
-  /** The card whose typed answer was right: in type mode nothing else counts as learned. */
-  const cardId = `${deck.step}-${deck.dir}`;
+  // Each of these holds the key of the card it is about, so nothing carries over to the next card.
+  const [flippedKey, setFlippedKey] = useState<string | null>(null);
+  const [exit, setExit] = useState<{ key: string; ok: boolean } | null>(null);
+  /** The card and direction whose typed answer was right: in type mode nothing else counts as learned. */
   const [rightFor, setRightFor] = useState<string | null>(null);
-  const canPass = deck.mode === "swipe" || rightFor === cardId;
+
+  const flipped = cardKey !== null && flippedKey === cardKey;
+  const toggleFlip = useCallback(() => setFlippedKey((k) => (k === cardKey ? null : cardKey)), [cardKey]);
+  const answerKey = `${cardKey}-${settings.dir}`;
+  const canPass = settings.mode === "swipe" || rightFor === answerKey;
+
+  /** True while a card flies off: until it is graded, nothing else can be graded, undone or reset. */
+  const exiting = useRef(false);
 
   const grade = useCallback((ok: boolean) => {
-    if (!wordId || exiting.current || (ok && !canPass)) return;
+    if (!wordId || !cardKey || exiting.current || (ok && !canPass)) return;
     exiting.current = true;
-    setExit(ok ? "yes" : "no");
+    setExit({ key: cardKey, ok });
     setTimeout(() => {
-      dispatch({ type: "grade", id: wordId, ok });
-      setExit(null);
+      saveGrade(wordId, ok);
       exiting.current = false;
     }, EXIT_MS);
-  }, [canPass, wordId]);
+  }, [canPass, cardKey, saveGrade, wordId]);
 
-  const canUndo = Boolean(deck.history?.length);
   const undo = useCallback(() => {
-    if (!exiting.current) dispatch({ type: "undo" });
-  }, []);
+    if (!exiting.current) undoGrade();
+  }, [undoGrade]);
 
   const reset = () => {
     if (exiting.current) return;
     if (!confirm("Reset all progress? Every learned word, nouns and verbs, goes back into the deck. This can't be undone.")) return;
-    dispatch({ type: "reset" });
+    resetAll();
   };
 
   useEffect(() => {
@@ -64,7 +69,7 @@ export default function App() {
         undo();
         return;
       }
-      if (!word) return;
+      if (!cardKey) return;
       if (e.key === "ArrowRight") grade(true);
       else if (e.key === "ArrowLeft") grade(false);
       else if (e.key === " ") {
@@ -74,9 +79,7 @@ export default function App() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [word, grade, toggleFlip, undo]);
-
-  const cardKey = `${deck.step}`;
+  }, [cardKey, grade, toggleFlip, undo]);
 
   return (
     <>
@@ -86,26 +89,26 @@ export default function App() {
           {left > 0 && `${left} left · `}{learned} / {size} learned{missed > 0 && ` · ${missed} missed`}
         </p>
       </header>
-      <Account status={sync.status} ready={sync.ready} onSignIn={sync.signIn} onSignOut={sync.signOut} />
+      <Account status={account.status} ready={account.ready} onSignIn={account.signIn} onSignOut={account.signOut} />
 
       <nav className="controls" aria-label="Settings">
         <Segmented<Direction>
           label="Direction"
-          value={deck.dir}
+          value={settings.dir}
           options={[{ value: "en-nl", label: "EN → NL" }, { value: "nl-en", label: "NL → EN" }]}
-          onChange={(dir) => dispatch({ type: "setDir", dir })}
+          onChange={setDir}
         />
         <Segmented<TypeFilter>
           label="Word type"
-          value={deck.type}
+          value={settings.type}
           options={[{ value: "all", label: "All" }, { value: "n", label: "Nouns" }, { value: "v", label: "Verbs" }]}
-          onChange={(filter) => dispatch({ type: "setType", filter })}
+          onChange={setType}
         />
         <Segmented<Mode>
           label="Answer mode"
-          value={deck.mode}
+          value={settings.mode}
           options={[{ value: "swipe", label: "Swipe" }, { value: "type", label: "Type" }]}
-          onChange={(mode) => dispatch({ type: "setMode", mode })}
+          onChange={setMode}
         />
       </nav>
 
@@ -115,15 +118,15 @@ export default function App() {
         </div>
 
         <section className="stage" aria-live="polite">
-          {word ? (
+          {card ? (
             <>
               {left > 1 && <div className="card ghost" aria-hidden="true" />}
               <FlashCard
-                key={cardKey}
-                word={word}
-                dir={deck.dir}
+                key={card.key}
+                word={card.word}
+                dir={settings.dir}
                 flipped={flipped}
-                exit={exit}
+                exit={exit?.key !== card.key ? null : exit.ok ? "yes" : "no"}
                 onFlip={toggleFlip}
                 onSwipe={grade}
               />
@@ -141,7 +144,7 @@ export default function App() {
                       ? `Next round is just the ${missed} missed ${missed === 1 ? "word" : "words"}.`
                       : `Next round has the ${toLearn} ${toLearn === 1 ? "word" : "words"} still to learn.`}
                   </p>
-                  <button className="primary" onClick={() => dispatch({ type: "nextRound" })}>
+                  <button className="primary" onClick={nextRound}>
                     Next round: {toLearn} {toLearn === missed ? "missed" : "to learn"}
                   </button>
                 </>
@@ -153,33 +156,33 @@ export default function App() {
                   </p>
                 </>
               )}
-              <button onClick={() => dispatch({ type: "startOver" })}>Start over</button>
+              <button onClick={startOver}>Start over</button>
             </div>
           )}
         </section>
 
-        {word && deck.mode === "type" && (
+        {card && settings.mode === "type" && (
           <AnswerForm
-            key={cardId}
-            word={word}
-            dir={deck.dir}
+            key={answerKey}
+            word={card.word}
+            dir={settings.dir}
             onChecked={(r) => {
-              setFlippedAt(deck.step);
-              if (r.ok) setRightFor(cardId);
+              setFlippedKey(card.key);
+              if (r.ok) setRightFor(answerKey);
             }}
             onNext={grade}
           />
         )}
 
-        {word && (
+        {card && (
           <>
             <div className="actions">
               <button className="no" onClick={() => grade(false)}>← Again</button>
-              {deck.mode === "swipe" && <button onClick={toggleFlip}>Flip</button>}
+              {settings.mode === "swipe" && <button onClick={toggleFlip}>Flip</button>}
               <button className="yes" disabled={!canPass} onClick={() => grade(true)}>Got it →</button>
             </div>
             <p className="tip">
-              {deck.mode === "swipe"
+              {settings.mode === "swipe"
                 ? "Tap the card to flip. Swipe right if you knew it, left to save it for the next round."
                 : "Type and press Enter to check, Enter again for the next card. Only an exact answer counts, including de or het."}
             </p>
@@ -188,8 +191,7 @@ export default function App() {
 
         <div className="extras">
           <button disabled={!canUndo} onClick={undo}>Undo last card</button>
-          {/* Until the account's deck has arrived, it would bring the old progress straight back. */}
-          <button disabled={sync.status === "loading" || sync.status === "restoring"} onClick={reset}>Reset progress</button>
+          <button disabled={!canReset} onClick={reset}>Reset progress</button>
         </div>
       </main>
     </>
