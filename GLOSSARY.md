@@ -31,3 +31,7 @@ _Avoid_: Restart, new round
 **Reset**:
 Forget every learned word and begin again under every filter.
 _Avoid_: Clear, start over
+
+**Account's deck**:
+The deck saved to the learner's account. Words learned on different devices are combined; for the round in progress, the last device to save wins.
+_Avoid_: Cloud deck, remote, saved copy

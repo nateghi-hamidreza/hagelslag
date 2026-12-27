@@ -41,6 +41,7 @@ To develop without a project, run `npx firebase-tools emulators:start --project 
   Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
 - `src/lib/deck.ts`: the round rules: which words a round holds, and what grading, switching filter and starting over do.
-- `src/lib/sync.ts`: merging this device's deck with the cloud one; `useCloudSync.ts` runs it, `firebase.ts` holds the SDK calls.
+- `src/lib/sync.ts`: keeping this device's deck in step with the account's: when to send, wait and merge. `useCloudSync.ts` connects it to
+  React, `firebase.ts` holds the SDK calls.
 - `firestore.rules`: lets each user reach only their own deck.
 - `src/components/`: `Account` (sign-in), `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

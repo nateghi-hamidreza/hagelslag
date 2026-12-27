@@ -3,7 +3,7 @@ import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, s
 import {
   arrayRemove, arrayUnion, connectFirestoreEmulator, doc, getFirestore, onSnapshot, waitForPendingWrites, writeBatch,
 } from "firebase/firestore";
-import type { Change, CloudDeck } from "./sync";
+import type { Change, AccountDeck } from "./sync";
 
 const env = import.meta.env;
 
@@ -35,14 +35,14 @@ export async function leave(): Promise<void> {
 const deckRef = (uid: string) => doc(db, "decks", uid);
 
 /** `settled` is false while the deck still holds writes the server hasn't confirmed. */
-export const watchDeck = (uid: string, onDeck: (deck: CloudDeck | null, settled: boolean) => void, onError: (e: Error) => void) =>
+export const watchDeck = (uid: string, onDeck: (deck: AccountDeck | null, settled: boolean) => void, onError: (e: Error) => void) =>
   onSnapshot(
     deckRef(uid),
     { includeMetadataChanges: true },
     (snap) => {
       // Missing from the cache only means "not downloaded yet".
       if (!snap.exists() && snap.metadata.fromCache) return;
-      onDeck((snap.data() as CloudDeck | undefined) ?? null, !snap.metadata.hasPendingWrites);
+      onDeck((snap.data() as AccountDeck | undefined) ?? null, !snap.metadata.hasPendingWrites);
     },
     onError,
   );

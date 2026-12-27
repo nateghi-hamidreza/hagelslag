@@ -1,7 +1,7 @@
-import type { SyncStatus } from "../lib/useCloudSync";
+import type { AccountStatus } from "../lib/useCloudSync";
 
 interface Props {
-  status: SyncStatus;
+  status: AccountStatus;
   ready: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
