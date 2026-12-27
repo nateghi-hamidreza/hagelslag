@@ -112,13 +112,21 @@ describe("signing in", () => {
     expect(page.status()).toBe("signedOut");
   });
 
-  it("reports any other failure", async () => {
+  it("reports any other failure, keeps the deck, and can try again", async () => {
     const memory = memoryCloud();
-    const page = open(memory, local(saved(["dag"])));
+    const page = open(memory, local(saved(["dag"], ["huis"])));
     memory.failSignIn("auth/popup-blocked");
     page.sync.signIn();
     await memory.flush();
-    expect(page.status()).toBe("error");
+    expect(page.status()).toBe("signInFailed");
+    expect(page.onDeck).not.toHaveBeenCalled();
+
+    memory.failSignIn(null);
+    page.sync.signIn();
+    memory.arrive();
+    await memory.confirm();
+    expect(page.status()).toBe("synced");
+    expect(memory.saved("me")!.learned).toEqual(["huis"]);
   });
 });
 

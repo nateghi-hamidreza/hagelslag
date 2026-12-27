@@ -28,7 +28,7 @@ export interface Cloud {
   leave(): Promise<void>;
 }
 
-export type SyncStatus = "signedOut" | "restoring" | "syncing" | "synced" | "error";
+export type SyncStatus = "signedOut" | "signInFailed" | "restoring" | "syncing" | "synced" | "error";
 
 interface Options {
   cloud: Cloud;
@@ -177,7 +177,7 @@ export function startSync({ cloud, rules, deck, onDeck, onStatus }: Options): Sy
       cloud.signIn().catch((e: { code?: string }) => {
         if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return;
         console.error("Sign-in failed", e);
-        onStatus("error");
+        onStatus("signInFailed");
       });
     },
     signOut: () => void cloud.leave(),

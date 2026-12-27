@@ -18,6 +18,15 @@ export function Account({ status, ready, onSignIn, onSignOut }: Props) {
       </div>
     );
   }
+  if (status === "signInFailed") {
+    return (
+      <div className="account" role="alert">
+        <span>Sign-in didn't work. Your progress isn't saved yet.</span>
+        {/* No reload: that would lose the progress, which is only on this page. */}
+        <button onClick={onSignIn}>Try again</button>
+      </div>
+    );
+  }
   if (status === "loading" || status === "signedOut") {
     return (
       <div className="account">
