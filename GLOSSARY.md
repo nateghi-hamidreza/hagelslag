@@ -21,5 +21,13 @@ Answered right, under any filter. Counted against all the words of the filter, n
 _Avoid_: Known, done
 
 **Missed**:
-Answered wrong this round, and so held for the next round.
+Answered wrong, and so held for the next round. A miss under one filter takes the word out of the current round of every filter; each filter brings it back when its own next round starts.
 _Avoid_: Failed, wrong
+
+**Start over**:
+Forget the learned words of the current filter and begin its rounds again. Filters that share words with it begin again too; the others keep their place.
+_Avoid_: Restart, new round
+
+**Reset**:
+Forget every learned word and begin again under every filter.
+_Avoid_: Clear, start over

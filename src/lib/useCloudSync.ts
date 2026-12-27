@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
-import { freshDeck, type DeckAction, type DeckState } from "./deck";
+import type { Deck, DeckAction, DeckState } from "./deck";
 import { diff, merge, toCloud, type CloudDeck } from "./sync";
 
 /** Without a Firebase project the app still works, but progress lasts only until the page closes. */
@@ -10,7 +10,7 @@ export type SyncStatus = "off" | "loading" | "signedOut" | "restoring" | "syncin
 type Cloud = typeof import("./firebase");
 
 /** Keeps the deck in step with the signed-in user's document in Firestore. */
-export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
+export function useCloudSync(rules: Deck, deck: DeckState, dispatch: Dispatch<DeckAction>) {
   const [status, setStatus] = useState<SyncStatus>(ENABLED ? "loading" : "off");
   const [cloud, setCloud] = useState<Cloud | null>(null);
   const latest = useRef(deck);
@@ -95,7 +95,7 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
         unfollow();
         unfollow = null;
         // The deck belongs to the account that just left.
-        latest.current = { ...freshDeck(), step: latest.current.step + 1 };
+        latest.current = { ...rules.fresh(), step: latest.current.step + 1 };
         dispatch({ type: "load", deck: latest.current });
       }
       if (uid) unfollow = follow(uid);
@@ -105,7 +105,7 @@ export function useCloudSync(deck: DeckState, dispatch: Dispatch<DeckAction>) {
       unwatchUser();
       unfollow?.();
     };
-  }, [cloud, dispatch]);
+  }, [cloud, rules, dispatch]);
 
   useEffect(() => {
     latest.current = deck;

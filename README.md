@@ -40,7 +40,7 @@ To develop without a project, run `npx firebase-tools emulators:start --project 
 - `src/data/words.ts`: the word list: 638 verbs and nouns from the *Dutch A2 Spreken Vocabulary* list (DUO A2 inburgering), grouped by topic.
   Add words here; keep each `id` stable, since saved progress uses it.
 - `src/lib/check.ts`: answer checking.
-- `src/lib/deck.ts`: deck state (reducer).
+- `src/lib/deck.ts`: the round rules: which words a round holds, and what grading, switching filter and starting over do.
 - `src/lib/sync.ts`: merging this device's deck with the cloud one; `useCloudSync.ts` runs it, `firebase.ts` holds the SDK calls.
 - `firestore.rules`: lets each user reach only their own deck.
 - `src/components/`: `Account` (sign-in), `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

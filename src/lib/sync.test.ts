@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { deckReducer, type DeckState } from "./deck";
+import { WORDS } from "../data/words";
+import { createDeck, type DeckState } from "./deck";
 import { diff, merge, toCloud } from "./sync";
+
+const { reducer } = createDeck(WORDS);
 
 const deck = (queue: string[], learned: string[] = []): DeckState => ({
   dir: "en-nl", type: "all", mode: "swipe", queue, known: [], missed: [],
-  total: queue.length, round: 1, step: 0, learned, parked: {},
+  total: queue.length, round: 1, step: 0, learned, parked: {}, seed: 1,
 });
-const right = (s: DeckState) => deckReducer(s, { type: "grade", ok: true });
+const right = (s: DeckState) => reducer(s, { type: "grade", id: s.queue[0], ok: true });
 
 describe("diff", () => {
   it("is null when nothing changed, whatever the key order", () => {
@@ -21,7 +24,7 @@ describe("diff", () => {
 
   it("takes an undone word out of the account, and never uploads the undo history", () => {
     const graded = right(deck(["dag", "huis"]));
-    const change = diff(toCloud(graded), toCloud(deckReducer(graded, { type: "undo" })));
+    const change = diff(toCloud(graded), toCloud(reducer(graded, { type: "undo" })));
     expect(change).toMatchObject({ added: [], removed: ["dag"], position: { queue: ["dag", "huis"] } });
     expect(change!.position).not.toHaveProperty("history");
   });

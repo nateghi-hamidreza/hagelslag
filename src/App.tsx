@@ -3,16 +3,18 @@ import { Account } from "./components/Account";
 import { AnswerForm } from "./components/AnswerForm";
 import { Segmented } from "./components/Controls";
 import { FlashCard, type Exit } from "./components/FlashCard";
-import { WORDS_BY_ID } from "./data/words";
-import { deckReducer, freshDeck, idsFor, learnedOf, shuffle, type Mode, type TypeFilter } from "./lib/deck";
+import { WORDS } from "./data/words";
+import { createDeck, type Mode, type TypeFilter } from "./lib/deck";
 import type { Direction } from "./lib/check";
 import { useCloudSync } from "./lib/useCloudSync";
 
 /** How long the fly-off animation runs before the next card shows (ms). */
 const EXIT_MS = 260;
 
+const rules = createDeck(WORDS);
+
 export default function App() {
-  const [deck, dispatch] = useReducer(deckReducer, undefined, freshDeck);
+  const [deck, dispatch] = useReducer(rules.reducer, undefined, () => rules.fresh());
   // The card is flipped only while flippedAt matches the current step, so a new card always starts face up.
   const [flippedAt, setFlippedAt] = useState<number | null>(null);
   const flipped = flippedAt === deck.step;
@@ -20,9 +22,12 @@ export default function App() {
   const [exit, setExit] = useState<Exit>(null);
   const exiting = useRef(false);
 
-  const sync = useCloudSync(deck, dispatch);
+  const sync = useCloudSync(rules, deck, dispatch);
 
-  const word = WORDS_BY_ID[deck.queue[0]];
+  const { word, left, right, missed, learned, size, progress, ended } = rules.read(deck);
+  /** Words the next round will hold. */
+  const toLearn = size - learned;
+  const wordId = word?.id;
 
   /** The card whose typed answer was right: in type mode nothing else counts as learned. */
   const cardId = `${deck.step}-${deck.dir}`;
@@ -30,15 +35,15 @@ export default function App() {
   const canPass = deck.mode === "swipe" || rightFor === cardId;
 
   const grade = useCallback((ok: boolean) => {
-    if (exiting.current || (ok && !canPass)) return;
+    if (!wordId || exiting.current || (ok && !canPass)) return;
     exiting.current = true;
     setExit(ok ? "yes" : "no");
     setTimeout(() => {
-      dispatch({ type: "grade", ok });
+      dispatch({ type: "grade", id: wordId, ok });
       setExit(null);
       exiting.current = false;
     }, EXIT_MS);
-  }, [canPass]);
+  }, [canPass, wordId]);
 
   const canUndo = Boolean(deck.history?.length);
   const undo = useCallback(() => {
@@ -48,7 +53,7 @@ export default function App() {
   const reset = () => {
     if (exiting.current) return;
     if (!confirm("Reset all progress? Every learned word, nouns and verbs, goes back into the deck. This can't be undone.")) return;
-    dispatch({ type: "reset", queue: shuffle(idsFor(deck.type)) });
+    dispatch({ type: "reset" });
   };
 
   useEffect(() => {
@@ -71,12 +76,6 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [word, grade, toggleFlip, undo]);
 
-  const known = deck.known.length;
-  const missed = deck.missed.length;
-  /** Cards still to go this round, the one on screen included. */
-  const left = deck.queue.length;
-  /** Words of this filter answered right under any filter, out of all its words. */
-  const { learned, size } = learnedOf(deck, deck.type);
   const cardKey = `${deck.step}`;
 
   return (
@@ -100,7 +99,7 @@ export default function App() {
           label="Word type"
           value={deck.type}
           options={[{ value: "all", label: "All" }, { value: "n", label: "Nouns" }, { value: "v", label: "Verbs" }]}
-          onChange={(filter) => filter !== deck.type && dispatch({ type: "setType", filter, queue: shuffle(idsFor(filter)) })}
+          onChange={(filter) => dispatch({ type: "setType", filter })}
         />
         <Segmented<Mode>
           label="Answer mode"
@@ -112,14 +111,13 @@ export default function App() {
 
       <main>
         <div className="bar">
-          {/* Counts what is left, since words learned under another filter leave the round without being graded here. */}
-          <div className="fill" style={{ width: deck.total ? `${(1 - deck.queue.length / deck.total) * 100}%` : 0 }} />
+          <div className="fill" style={{ width: `${progress * 100}%` }} />
         </div>
 
         <section className="stage" aria-live="polite">
           {word ? (
             <>
-              {deck.queue.length > 1 && <div className="card ghost" aria-hidden="true" />}
+              {left > 1 && <div className="card ghost" aria-hidden="true" />}
               <FlashCard
                 key={cardKey}
                 word={word}
@@ -134,25 +132,28 @@ export default function App() {
             <div className="card done">
               {size === 0 ? (
                 <h2>No words match this filter</h2>
-              ) : missed > 0 ? (
+              ) : ended === "more" ? (
                 <>
                   <h2>Round done</h2>
                   <p>
-                    {known} right, {missed} missed. Next round is just the {missed} missed {missed === 1 ? "word" : "words"}.
+                    {right} right, {missed} missed.{" "}
+                    {toLearn === missed
+                      ? `Next round is just the ${missed} missed ${missed === 1 ? "word" : "words"}.`
+                      : `Next round has the ${toLearn} ${toLearn === 1 ? "word" : "words"} still to learn.`}
                   </p>
-                  <button className="primary" onClick={() => dispatch({ type: "nextRound", queue: shuffle(deck.missed) })}>
-                    Next round: {missed} missed
+                  <button className="primary" onClick={() => dispatch({ type: "nextRound" })}>
+                    Next round: {toLearn} {toLearn === missed ? "missed" : "to learn"}
                   </button>
                 </>
               ) : (
                 <>
-                  <h2>{deck.round === 1 && deck.total > 0 ? "Perfect round" : "All cleared"}</h2>
+                  <h2>{ended === "perfect" ? "Perfect round" : "All cleared"}</h2>
                   <p>
                     All {size} words learned. Lekker bezig!
                   </p>
                 </>
               )}
-              <button onClick={() => dispatch({ type: "newRound", queue: shuffle(idsFor(deck.type)) })}>Start over</button>
+              <button onClick={() => dispatch({ type: "startOver" })}>Start over</button>
             </div>
           )}
         </section>
