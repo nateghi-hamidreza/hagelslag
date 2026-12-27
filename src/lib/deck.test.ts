@@ -1,66 +1,121 @@
 import { describe, expect, it } from "vitest";
 import type { Word } from "../data/words";
-import { createDeck, type DeckAction, type DeckState, type TypeFilter } from "./deck";
+import { apply, createRules, type Deck, type DeckAction, type Page, type TypeFilter } from "./deck";
 
 const word = (t: Word["t"]) => (id: string): Word => ({ id, t, topic: "", nl: id, en: id });
 const WORDS = [...["dag", "huis", "boek"].map(word("n")), ...["eten", "lopen"].map(word("v"))];
 const NOUNS = ["dag", "huis", "boek"];
+const VERBS = ["eten", "lopen"];
 
-const rules = createDeck(WORDS);
-const { reducer, read } = rules;
+const rules = createRules(WORDS);
 
-const run = (s: DeckState, ...actions: DeckAction[]) => actions.reduce(reducer, s);
+const page = (deck: Deck = rules.fresh(1)): Page => ({ deck, history: [], step: 0 });
+const run = (p: Page, ...actions: DeckAction[]) => actions.reduce(rules.play, p);
+const read = (p: Page) => rules.read(p.deck);
+const top = (p: Page) => read(p).word!.id;
 const to = (filter: TypeFilter): DeckAction => ({ type: "setType", filter });
 const nextRound: DeckAction = { type: "nextRound" };
 const startOver: DeckAction = { type: "startOver" };
 const undo: DeckAction = { type: "undo" };
+const reset: DeckAction = { type: "reset" };
 
-/** Grades these words of the current round, whatever order they were shuffled into. */
-const grade = (s: DeckState, ok: boolean, ...ids: string[]) =>
-  ids.reduce((d, id) => {
-    expect(d.queue).toContain(id);
-    return reducer({ ...d, queue: [id, ...d.queue.filter((q) => q !== id)] }, { type: "grade", id, ok });
-  }, s);
-const right = (s: DeckState, ...ids: string[]) => grade(s, true, ...ids);
-const wrong = (s: DeckState, ...ids: string[]) => grade(s, false, ...ids);
-
+/** The words still to go, in order, found by grading them all. */
+function left(p: Page): string[] {
+  const ids: string[] = [];
+  for (; read(p).word; p = run(p, { type: "grade", id: top(p), ok: false })) ids.push(top(p));
+  return ids;
+}
 const sorted = (ids: string[]) => [...ids].sort();
-const start = () => rules.fresh(1);
-const nouns = () => run(start(), to("n"));
 
-describe("a fresh deck", () => {
-  it("holds every word, in an order set by the seed", () => {
-    expect(sorted(start().queue)).toEqual(sorted(WORDS.map((w) => w.id)));
-    expect(rules.fresh(1)).toEqual(rules.fresh(1));
-    expect(new Set([1, 2, 3, 4, 5].map((seed) => rules.fresh(seed).queue.join())).size).toBeGreaterThan(1);
+/** Grades these words of the current round, whatever their order: under a seed that puts each one on top. */
+const grade = (p: Page, ok: boolean, ...ids: string[]) =>
+  ids.reduce((q, id) => {
+    expect(left(q)).toContain(id);
+    let seed = 0;
+    while (rules.read({ ...q.deck, seed }).word!.id !== id) seed++;
+    const { patch, history } = rules.act({ ...q, deck: { ...q.deck, seed } }, { type: "grade", id, ok })!;
+    return rules.show(q, apply(q.deck, patch), history);
+  }, p);
+const right = (p: Page, ...ids: string[]) => grade(p, true, ...ids);
+const wrong = (p: Page, ...ids: string[]) => grade(p, false, ...ids);
+/** Grades the word on screen. */
+const top1 = (p: Page, ok: boolean) => run(p, { type: "grade", id: top(p), ok });
+
+const nouns = () => run(page(), to("n"));
+
+describe("apply", () => {
+  const deck: Deck = { ...rules.fresh(1), rounds: { n: 3 }, marks: { dag: { learned: 2, missed: 1 }, huis: { missed: 4 } } };
+
+  it("changes only the fields in the patch, and null deletes", () => {
+    const patch = { rounds: { all: 5 }, marks: { dag: { learned: null }, huis: null, boek: { missed: 6 } } };
+    const next = apply(deck, patch);
+    expect(next).toEqual({ ...deck, rounds: { n: 3, all: 5 }, marks: { dag: { missed: 1 }, boek: { missed: 6 } } });
+    expect(apply(next, patch)).toEqual(next);
+    expect(deck.marks.huis).toEqual({ missed: 4 });
+  });
+});
+
+describe("the order of the cards", () => {
+  it("holds every word once, in an order set by the seed", () => {
+    expect(sorted(left(page()))).toEqual(sorted([...NOUNS, ...VERBS]));
+    expect(left(page())).toEqual(left(page()));
+    expect(new Set([1, 2, 3, 4, 5].map((seed) => left(page(rules.fresh(seed))).join())).size).toBeGreaterThan(1);
   });
 
-  it("shuffles each round anew, the same way when replayed", () => {
-    const s = start();
-    expect(run(s, { type: "reset" })).toEqual(run(s, { type: "reset" }));
-    expect(run(s, { type: "reset" }).seed).not.toBe(s.seed);
+  it("does not depend on the order of the list or the marks", () => {
+    const other = createRules([...WORDS].reverse());
+    expect(other.read(rules.fresh(1)).word).toEqual(rules.read(rules.fresh(1)).word);
+  });
+
+  it("is new for every round", () => {
+    const orders = new Set<string>();
+    let p = page();
+    for (let i = 0; i < 6; i++) {
+      orders.add(left(p).join());
+      p = run(p, reset);
+    }
+    expect(orders.size).toBeGreaterThan(3);
   });
 });
 
 describe("grade", () => {
-  it("moves a learned card out of the round", () => {
-    const s = right(start(), "dag");
-    expect(s.queue).not.toContain("dag");
-    expect(s).toMatchObject({ known: ["dag"], learned: ["dag"], missed: [] });
-    expect(s.step).toBe(start().step + 1);
+  it("saves one number for a learned word", () => {
+    const p = page();
+    const id = top(p);
+    expect(rules.act(p, { type: "grade", id, ok: true })!.patch).toEqual({ marks: { [id]: { learned: 1 } } });
+    expect(left(top1(p, true))).toEqual(left(p).slice(1));
+    expect(read(top1(p, true))).toMatchObject({ right: 1, learned: 1, missed: 0 });
   });
 
   it("puts a missed card aside instead of showing it again this round", () => {
-    const s = wrong(start(), "dag");
-    expect(s.queue).not.toContain("dag");
-    expect(s).toMatchObject({ missed: ["dag"], learned: [] });
+    const p = wrong(page(), "dag");
+    expect(left(p)).not.toContain("dag");
+    expect(p.deck.marks).toEqual({ dag: { missed: 1 } });
+    expect(read(p)).toMatchObject({ missed: 1, learned: 0 });
   });
 
-  it("is ignored when its word is no longer on screen", () => {
-    const s = start();
-    const verbs = run(s, to("v"));
-    const noun = s.queue.find((id) => NOUNS.includes(id))!;
-    expect(run(verbs, { type: "grade", id: noun, ok: true })).toBe(verbs);
+  it("numbers from the highest number in the deck, whether a mark or a round", () => {
+    const deck = { ...rules.fresh(1), rounds: { v: 7 }, marks: { gone: { learned: 3 } } };
+    expect(Object.values(top1(page(deck), true).deck.marks)).toContainEqual({ learned: 8 });
+  });
+
+  it("is ignored when its word is not on screen", () => {
+    const p = page();
+    expect(run(p, { type: "grade", id: left(p)[1], ok: true })).toBe(p);
+    const verbs = run(p, to("v"));
+    expect(run(verbs, { type: "grade", id: "dag", ok: true })).toBe(verbs);
+  });
+});
+
+describe("settings", () => {
+  it("writes only the setting, and nothing when it is already chosen", () => {
+    const p = page();
+    expect(rules.act(p, to("n"))!.patch).toEqual({ settings: { type: "n" } });
+    expect(rules.act(p, { type: "setDir", dir: "nl-en" })!.patch).toEqual({ settings: { dir: "nl-en" } });
+    expect(rules.act(p, { type: "setMode", mode: "type" })!.patch).toEqual({ settings: { mode: "type" } });
+    for (const same of [to("all"), { type: "setDir", dir: "en-nl" }, { type: "setMode", mode: "swipe" }] as DeckAction[]) {
+      expect(run(p, same)).toBe(p);
+    }
   });
 });
 
@@ -68,175 +123,241 @@ describe("rounds", () => {
   it("ends after one pass, and the next one holds the missed cards", () => {
     const end = right(wrong(nouns(), "dag", "boek"), "huis");
     expect(read(end)).toMatchObject({ word: undefined, left: 0, right: 1, missed: 2, ended: "more" });
-    const s = run(end, nextRound);
-    expect(sorted(s.queue)).toEqual(["boek", "dag"]);
-    expect(s).toMatchObject({ round: 2, total: 2, known: [], missed: [], learned: ["huis"] });
+    const p = run(end, nextRound);
+    expect(p.deck.rounds).toEqual({ n: 4 });
+    expect(sorted(left(p))).toEqual(["boek", "dag"]);
+    expect(read(p)).toMatchObject({ left: 2, right: 0, missed: 0, learned: 1, progress: 0 });
   });
 
   it("keeps going round by round until nothing is missed", () => {
-    let s = run(right(wrong(nouns(), "dag", "boek"), "huis"), nextRound);
-    s = run(wrong(right(s, "dag"), "boek"), nextRound);
-    s = right(s, "boek");
-    expect(s.round).toBe(3);
-    expect(read(s)).toMatchObject({ learned: 3, size: 3, ended: "cleared" });
+    let p = run(right(wrong(nouns(), "dag", "boek"), "huis"), nextRound);
+    p = run(wrong(right(p, "dag"), "boek"), nextRound);
+    expect(left(p)).toEqual(["boek"]);
+    expect(read(right(p, "boek"))).toMatchObject({ learned: 3, size: 3, ended: "cleared" });
   });
 
-  it("brings back unlearned words the last round didn't hold, such as ones added to the list", () => {
-    const old = createDeck(WORDS.filter((w) => w.id !== "boek"));
-    const s = right(old.reducer(old.fresh(1), to("n")), "dag", "huis");
-    expect(old.read(s).ended).toBe("perfect");
-    expect(read(s)).toMatchObject({ missed: 0, learned: 2, size: 3, ended: "more" });
-    expect(run(s, nextRound).queue).toEqual(["boek"]);
+  it("shows words added to the list in the current round", () => {
+    const old = createRules(WORDS.filter((w) => w.id !== "boek"));
+    const p = right(nouns(), "dag", "huis");
+    expect(old.read(p.deck).ended).toBe("perfect");
+    expect(read(p)).toMatchObject({ left: 1, learned: 2, size: 3, ended: null });
+    expect(top(p)).toBe("boek");
   });
 });
 
 describe("read", () => {
   it("tells what is on screen and how far the round is", () => {
-    const s = wrong(right(nouns(), "dag"), "huis");
-    expect(read(s)).toMatchObject({ word: { id: "boek" }, left: 1, right: 1, missed: 1, learned: 1, size: 3, ended: null });
-    expect(read(s).progress).toBeCloseTo(2 / 3);
+    const p = wrong(right(nouns(), "dag"), "huis");
+    expect(read(p)).toMatchObject({ word: { id: "boek" }, left: 1, right: 1, missed: 1, learned: 1, size: 3, ended: null });
+    expect(read(p).progress).toBeCloseTo(2 / 3);
   });
 
-  it("calls a first round without misses perfect", () => {
+  it("counts a word that is both learned and missed as learned", () => {
+    const deck: Deck = { ...rules.fresh(1), marks: { dag: { learned: 1, missed: 2 } } };
+    expect(rules.read(deck)).toMatchObject({ left: 4, right: 1, missed: 0, learned: 1 });
+  });
+
+  it("calls a filter learned without a miss perfect, also when that happened elsewhere", () => {
     expect(read(right(nouns(), ...NOUNS))).toMatchObject({ progress: 1, ended: "perfect" });
+    expect(read(run(right(page(), ...VERBS), to("v"))).ended).toBe("perfect");
   });
 
-  it("calls a filter whose words were all learned elsewhere cleared", () => {
-    expect(read(run(right(start(), "eten", "lopen"), to("v"))).ended).toBe("cleared");
+  it("never calls it perfect once a word was missed", () => {
+    const p = run(right(wrong(nouns(), "dag"), "huis", "boek"), nextRound);
+    expect(read(right(p, "dag")).ended).toBe("cleared");
+    expect(read(run(right(p, "dag"), to("all"), to("n"))).ended).toBe("cleared");
+  });
+
+  it("handles a filter without words", () => {
+    const verbless = createRules(WORDS.filter((w) => w.t === "n"));
+    const p = verbless.play(page(), to("v"));
+    expect(verbless.read(p.deck)).toMatchObject({ word: undefined, size: 0, left: 0, progress: 0, ended: "cleared" });
   });
 });
 
 describe("switching filter", () => {
   it("keeps each filter's round and resumes it when switching back", () => {
-    const all = right(wrong(start(), "dag"), "huis");
+    const all = right(wrong(page(), "dag"), "huis");
     const verbs = right(run(all, to("v")), "eten");
-    expect(verbs).toMatchObject({ type: "v", queue: ["lopen"] });
-
+    expect(left(verbs)).toEqual(["lopen"]);
     const back = run(verbs, to("all"));
-    expect(back.queue).toEqual(all.queue.filter((id) => id !== "eten"));
-    expect(back).toMatchObject({ known: ["huis"], missed: ["dag"] });
-    expect(run(back, to("v"))).toMatchObject({ queue: ["lopen"], known: ["eten"] });
+    expect(left(back)).toEqual(left(all).filter((id) => id !== "eten"));
+    // Eten was learned during this round too, though under Verbs.
+    expect(read(back)).toMatchObject({ right: 2, missed: 1 });
   });
 
-  it("keeps the round number of a parked filter, and starts a new one at 1", () => {
-    const s = run(right(wrong(nouns(), "dag"), "huis", "boek"), nextRound, to("v"));
-    expect(s.round).toBe(1);
-    expect(run(s, to("n"))).toMatchObject({ round: 2, queue: ["dag"] });
+  it("keeps the round of the other filter", () => {
+    const p = run(right(wrong(nouns(), "dag"), "huis", "boek"), nextRound, to("v"));
+    expect(sorted(left(p))).toEqual(VERBS);
+    expect(left(run(p, to("n")))).toEqual(["dag"]);
+  });
+
+  it("opens a filter late as if it had been open since the start", () => {
+    let p = right(wrong(page(), "dag", "eten"), "huis", "boek", "lopen");
+    p = run(p, nextRound, to("n"));
+    expect(read(p)).toMatchObject({ left: 0, right: 2, missed: 1, learned: 2, progress: 1, ended: "more" });
+    expect(left(run(p, nextRound))).toEqual(["dag"]);
   });
 });
 
-describe("learning is shared between filters", () => {
+describe("learning and missing are shared between filters", () => {
   it("a noun learned under Nouns counts and drops out under All", () => {
-    const s = right(nouns(), "huis");
-    expect(s.parked.all!.queue).not.toContain("huis");
-    const all = run(s, to("all"));
-    expect(all.queue).not.toContain("huis");
-    expect(read(all).learned).toBe(1);
+    const all = run(right(nouns(), "huis"), to("all"));
+    expect(left(all)).not.toContain("huis");
+    expect(read(all)).toMatchObject({ learned: 1, right: 1 });
   });
 
-  it("a filter opened for the first time skips words learned elsewhere", () => {
-    expect(run(right(start(), "eten"), to("v")).queue).toEqual(["lopen"]);
+  it("a word learned elsewhere is no longer missed", () => {
+    const p = run(wrong(page(), "huis"), to("n"));
+    expect(read(p).missed).toBe(1);
+    expect(read(run(right(run(p, nextRound), "huis"), to("all"))).missed).toBe(0);
   });
 
-  it("a word learned elsewhere is no longer missed in a parked round", () => {
-    const s = run(wrong(start(), "huis"), to("n"));
-    expect(s.missed).toEqual(["huis"]);
-    expect(run(right(run(s, nextRound), "huis"), to("all")).missed).toEqual([]);
-  });
-});
-
-describe("missing is shared between filters", () => {
   it("a noun missed under Nouns waits for the next round under All", () => {
-    let s = run(wrong(nouns(), "huis"), to("all"));
-    expect(s).toMatchObject({ missed: ["huis"], total: 5 });
-    expect(s.queue).not.toContain("huis");
-    s = run(right(s, "dag", "boek", "eten", "lopen"), nextRound);
-    expect(s.queue).toEqual(["huis"]);
-  });
-
-  it("a filter opened for the first time sets aside words missed elsewhere", () => {
-    const s = run(wrong(start(), "huis"), to("n"));
-    expect(sorted(s.queue)).toEqual(["boek", "dag"]);
-    expect(s).toMatchObject({ missed: ["huis"], total: 3 });
+    let p = run(wrong(nouns(), "huis"), to("all"));
+    expect(read(p)).toMatchObject({ missed: 1, left: 4 });
+    expect(left(p)).not.toContain("huis");
+    p = run(right(p, "dag", "boek", "eten", "lopen"), nextRound);
+    expect(left(p)).toEqual(["huis"]);
   });
 
   it("a word is back in play once a filter starts its own next round, and only there", () => {
-    const s = run(right(wrong(nouns(), "huis"), "dag", "boek"), nextRound, to("all"));
-    expect(s.missed).toEqual(["huis"]);
-    expect(run(s, to("n")).queue).toEqual(["huis"]);
+    const p = run(right(wrong(nouns(), "huis"), "dag", "boek"), nextRound, to("all"));
+    expect(read(p).missed).toBe(1);
+    expect(left(p)).not.toContain("huis");
+    expect(left(run(p, to("n")))).toEqual(["huis"]);
   });
 
   it("a miss under All also leaves a Nouns round that is ahead", () => {
-    // Start over under Nouns drops All's round, so All opens at round 1 while Nouns is on round 2.
-    let s = run(right(wrong(run(nouns(), startOver), "huis"), "dag", "boek"), nextRound, to("all"));
-    expect(s.round).toBe(1);
-    s = run(wrong(s, "huis"), to("n"));
-    expect(s).toMatchObject({ round: 2, queue: [], missed: ["huis"] });
-  });
-
-  it("looking at a filter that is rounds ahead leaves this round alone", () => {
-    let s = right(wrong(start(), "huis"), "dag", "boek", "eten", "lopen");
-    s = run(s, to("n"), to("all"));
-    s = wrong(run(wrong(run(s, nextRound), "huis"), nextRound), "huis");
-    s = run(s, to("n"), nextRound);
-    expect(s).toMatchObject({ round: 2, queue: ["huis"] });
-    expect(run(s, to("all"), to("n"))).toMatchObject({ round: 2, queue: ["huis"], missed: [] });
+    let p = run(right(wrong(run(nouns(), startOver), "huis"), "dag", "boek"), nextRound, to("all"));
+    p = run(p, nextRound);
+    expect(left(p)).toContain("huis");
+    p = run(wrong(p, "huis"), to("n"));
+    expect(read(p)).toMatchObject({ left: 0, missed: 1 });
   });
 });
 
 describe("undo", () => {
-  it("puts a card graded right back on top and forgets it", () => {
-    const s = run(right(start(), "dag"), undo);
-    expect(s.queue[0]).toBe("dag");
-    expect(s).toMatchObject({ known: [], learned: [], step: start().step + 2 });
+  it("puts a card back on top and forgets the grade", () => {
+    for (const ok of [true, false]) {
+      const p = page();
+      const back = run(top1(p, ok), undo);
+      expect(left(back)).toEqual(left(p));
+      expect(read(back)).toEqual(read(p));
+      expect(back.history).toEqual([]);
+    }
   });
 
-  it("goes back card by card, misses included", () => {
-    let s = run(wrong(right(nouns(), "dag"), "huis"), undo);
-    expect(s).toMatchObject({ queue: ["huis", "boek"], missed: [], learned: ["dag"] });
-    s = run(s, undo);
-    expect(s).toMatchObject({ queue: ["dag", "huis", "boek"], learned: [] });
-    expect(run(s, undo)).toBe(s);
+  it("goes back card by card to the start of the round", () => {
+    const p = nouns();
+    const [first, second] = left(p);
+    let q = run(top1(top1(p, true), false), undo);
+    expect(top(q)).toBe(second);
+    expect(read(q)).toMatchObject({ learned: 1, missed: 0 });
+    q = run(q, undo);
+    expect(top(q)).toBe(first);
+    expect(run(q, undo)).toBe(q);
   });
 
-  it("puts the word back in the other filters' rounds", () => {
-    const before = nouns();
-    expect(run(wrong(before, "huis"), undo).parked).toEqual(before.parked);
-    expect(run(right(before, "huis"), undo).parked).toEqual(before.parked);
+  it("restores the miss of an earlier round", () => {
+    const p = run(wrong(nouns(), ...NOUNS), nextRound);
+    const id = top(p);
+    const before = p.deck.marks[id];
+    expect(top1(p, false).deck.marks[id]).not.toEqual(before);
+    expect(run(top1(p, false), undo).deck).toEqual(p.deck);
   });
 
   it("stops at the start of a round and when switching filter", () => {
     const next = run(wrong(nouns(), ...NOUNS), nextRound);
     expect(run(next, undo)).toBe(next);
-    const verbs = run(right(start(), "dag"), to("v"));
-    expect(run(verbs, undo)).toBe(verbs);
-    const back = run(verbs, to("all"));
+    const back = run(right(page(), "dag"), to("v"), to("all"));
     expect(run(back, undo)).toBe(back);
+  });
+
+  it("survives a change of direction or mode", () => {
+    expect(run(right(page(), "dag"), { type: "setMode", mode: "type" }, { type: "setDir", dir: "nl-en" }).history).toHaveLength(1);
+  });
+
+  it("drops only the grades that another change overtook", () => {
+    const p = wrong(right(page(), "dag"), "huis");
+    const q = rules.show(p, apply(p.deck, { marks: { dag: { learned: 9 }, boek: { learned: 10 } } }));
+    expect(q.history.map((g) => g.id)).toEqual(["huis"]);
+  });
+
+  it("is over when another deck takes this one's place, even with the same numbers", () => {
+    const p = right(page(), "dag");
+    expect(rules.show(p, { ...p.deck, seed: 2 }).history).toEqual([]);
+  });
+});
+
+describe("step", () => {
+  it("goes up for every other card, also when the same word returns", () => {
+    const p = page();
+    const graded = top1(p, true);
+    expect(graded.step).toBe(1);
+    const back = run(graded, undo);
+    expect(top(back)).toBe(top(p));
+    expect(back.step).toBe(2);
+  });
+
+  it("goes up when the next round begins with the word that ended this one", () => {
+    const single = createRules([WORDS[0]]);
+    let p = single.play(page(), { type: "grade", id: "dag", ok: false });
+    const { step } = p;
+    p = single.play(p, nextRound);
+    expect(single.read(p.deck).word!.id).toBe("dag");
+    expect(p.step).toBe(step + 1);
+    expect(single.play(p, reset).step).toBe(step + 2);
+  });
+
+  it("stays when the card on screen does", () => {
+    const p = page();
+    expect(run(p, { type: "setMode", mode: "type" }, { type: "setDir", dir: "nl-en" }).step).toBe(p.step);
+    expect(rules.show(p, apply(p.deck, { marks: { [left(p)[2]]: { learned: 1 } } })).step).toBe(p.step);
   });
 });
 
 describe("start over", () => {
-  it("forgets only this filter's words and goes back to round 1", () => {
-    let s = right(start(), "huis", "eten");
-    s = run(right(wrong(run(s, to("n")), "dag"), "boek"), nextRound, startOver);
-    expect(s).toMatchObject({ type: "n", round: 1, total: 3, known: [], missed: [], learned: ["eten"] });
-    expect(sorted(s.queue)).toEqual(sorted(NOUNS));
+  it("forgets only this filter's words and begins its round again", () => {
+    let p = run(right(page(), "huis", "eten"), to("n"));
+    p = run(right(wrong(p, "dag"), "boek"), nextRound, startOver);
+    expect(p.deck.marks).toEqual({ eten: { learned: 2 } });
+    expect(read(p)).toMatchObject({ left: 3, right: 0, missed: 0, learned: 0 });
+    expect(p.history).toEqual([]);
   });
 
-  it("keeps the place of a filter that shares no words, and restarts one that does", () => {
-    const verbs = wrong(run(start(), to("v")), "eten");
-    const s = run(verbs, to("n"), startOver);
-    expect(run(s, to("v"))).toMatchObject({ queue: ["lopen"], missed: ["eten"] });
-    expect(run(s, to("all"))).toMatchObject({ round: 1, total: 5, missed: ["eten"] });
-    expect(run(verbs, to("all"), startOver).parked).toEqual({});
+  it("keeps the place of the other filters, where the words come back", () => {
+    const verbs = wrong(run(page(), to("v")), "eten");
+    const p = run(right(run(verbs, to("n")), "dag"), startOver);
+    expect(p.deck.rounds).toEqual({ n: 3 });
+    expect(read(run(p, to("v")))).toMatchObject({ left: 1, missed: 1 });
+    expect(sorted(left(run(p, to("all"))))).toEqual(sorted([...NOUNS, "lopen"]));
+    expect(read(run(p, to("all"))).missed).toBe(1);
+  });
+
+  it("does the same as reset under All", () => {
+    const p = wrong(right(page(), "dag"), "eten");
+    expect(run(p, startOver)).toEqual(run(p, reset));
   });
 });
 
 describe("reset", () => {
   it("forgets every filter's progress but keeps the settings", () => {
-    const s = run(right(start(), "dag", "eten"), { type: "setMode", mode: "type" }, to("v"), { type: "reset" });
-    expect(s).toMatchObject({ type: "v", mode: "type", learned: [], parked: {}, round: 1, known: [], missed: [] });
-    expect(sorted(s.queue)).toEqual(["eten", "lopen"]);
-    expect(run(s, undo)).toBe(s);
+    const deck = { ...rules.fresh(1), marks: { gone: { learned: 6 } } };
+    const p = run(right(page(deck), "dag", "eten"), { type: "setMode", mode: "type" }, to("v"), reset);
+    expect(p.deck).toEqual({
+      seed: 1, settings: { dir: "en-nl", type: "v", mode: "type" }, rounds: { all: 9, n: 9, v: 9 }, marks: {},
+    });
+    expect(sorted(left(p))).toEqual(VERBS);
+    expect(run(p, undo)).toBe(p);
+  });
+});
+
+describe("join", () => {
+  it("adds only the words learned here that the account hasn't learned, all with its next number", () => {
+    const theirs: Deck = { ...rules.fresh(2), rounds: { all: 4 }, marks: { dag: { learned: 1 }, huis: { missed: 5 } } };
+    const mine = wrong(right(page(), "dag", "huis", "eten"), "boek").deck;
+    expect(rules.join(theirs, mine)).toEqual({ marks: { huis: { learned: 6 }, eten: { learned: 6 } } });
+    expect(rules.join(theirs, wrong(page(), "boek").deck)).toBeNull();
   });
 });

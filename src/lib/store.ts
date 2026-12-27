@@ -1,5 +1,6 @@
-import { diff, samePosition, type AccountDeck, type Change, type Cloud } from "./cloud";
-import type { Deck, DeckAction, DeckState } from "./deck";
+import { withoutEmptyMaps, type AccountDocument, type Cloud } from "./cloud";
+import { apply, type Deck, type DeckAction, type Page, type Patch, type Rules } from "./deck";
+import { convert } from "./legacy";
 
 /** Fetches the cloud, or null when there is none: then progress lasts only until the page closes. */
 export type LoadCloud = (() => Promise<Cloud>) | null;
@@ -8,7 +9,7 @@ export type LoadCloud = (() => Promise<Cloud>) | null;
 export type AccountStatus = "off" | "loading" | "signedOut" | "signInFailed" | "restoring" | "syncing" | "synced" | "error";
 
 export interface StoreState {
-  deck: DeckState;
+  page: Page;
   status: AccountStatus;
   /** Whether the cloud is here, so that signing in is possible. */
   ready: boolean;
@@ -27,14 +28,18 @@ export interface Store {
   start: () => () => void;
 }
 
-const same = (a: DeckState, b: DeckState) => diff({ position: a, learned: a.learned }, b) === null;
+/** The deck in a user's document, or null if there is no whole one. An old one is converted, with this seed. */
+function deckIn(saved: AccountDocument | null, seed: number): Deck | null {
+  if (saved?.seed !== undefined) return { seed: saved.seed, settings: saved.settings!, rounds: saved.rounds ?? {}, marks: saved.marks ?? {} };
+  return saved?.position ? convert({ position: saved.position, learned: saved.learned }, seed) : null;
+}
 
 /**
- * Signed out, the deck lives in this page. Signed in, it is the account's deck as the cloud last showed it: an action
- * only writes what it changes, and the deck changes when the cloud shows that write.
+ * Signed out, the deck lives in this page. Signed in, it is the account's deck as the cloud last showed it, with this
+ * page's unconfirmed patches on top: that snapshot may not hold the latest ones yet, and applying one twice does no harm.
  */
-export function createStore(rules: Deck, loadCloud: LoadCloud, deck: DeckState = rules.fresh()): Store {
-  let state: StoreState = { deck, status: loadCloud ? "loading" : "off", ready: false };
+export function createStore(rules: Rules, loadCloud: LoadCloud, deck: Deck = rules.fresh()): Store {
+  let state: StoreState = { page: { deck, history: [], step: 0 }, status: loadCloud ? "loading" : "off", ready: false };
   let cloud: Cloud | null = null;
   /** The account being followed, if any. */
   let account: { dispatch: (action: DeckAction) => void; stop: () => void } | null = null;
@@ -45,20 +50,42 @@ export function createStore(rules: Deck, loadCloud: LoadCloud, deck: DeckState =
     for (const listener of listeners) listener();
   };
 
-  const dispatchHere = (action: DeckAction) => set({ deck: rules.reducer(state.deck, action) });
+  const dispatchHere = (action: DeckAction) => set({ page: rules.play(state.page, action) });
 
   const follow = (cloud: Cloud, uid: string) => {
     let stopped = false;
-    /** What the account holds; undefined until it has arrived. */
-    let saved: AccountDeck | null | undefined;
-    /** The deck that was just written, until the cloud shows it. */
-    let written: DeckState | null = null;
-    /** Actions taken in that moment. They need the deck that is on its way. */
-    let waiting: DeckAction[] = [];
+    /** The account's deck as last shown: null if it has none, undefined until that is known. */
+    let saved: Deck | null | undefined;
+    /** Whether the account holds that deck in today's shape. If not, it still has to be written whole. */
+    let current = false;
+    /** Whether the server had confirmed everything in it. */
+    let settled = false;
+    /** This page's patches that the server hasn't confirmed, oldest first. */
+    let unconfirmed: Patch[] = [];
 
-    const write = (change: Change, next: DeckState) => {
-      written = next;
-      cloud.writeDeck(uid, change).catch(fail);
+    const show = (history?: Page["history"]) => {
+      // Without a deck in the account, this page's own goes on. It has these patches already.
+      const deck = unconfirmed.reduce<Deck>(apply, saved ?? state.page.deck);
+      const status = settled && unconfirmed.length === 0 ? "synced" : "syncing";
+      set({ page: rules.show(state.page, deck, history), status });
+    };
+
+    const write = (change: Patch, history?: Page["history"]) => {
+      const patch = withoutEmptyMaps(change);
+      unconfirmed.push(patch);
+      show(history);
+      cloud.writeDeck(uid, patch).then(() => {
+        if (stopped) return;
+        unconfirmed = unconfirmed.filter((p) => p !== patch);
+        update();
+      }, fail);
+    };
+
+    /** Shows the deck again. An account without one gets this page's, and an old one is converted, once no patch is on its way. */
+    const update = () => {
+      if (current || unconfirmed.length > 0) show();
+      else if (saved) join(saved);
+      else write(state.page.deck);
     };
 
     /** From here on the progress stays in this page. */
@@ -66,57 +93,36 @@ export function createStore(rules: Deck, loadCloud: LoadCloud, deck: DeckState =
       if (stopped) return;
       console.error("Sync stopped", e);
       stop();
-      set({ deck: waiting.reduce(rules.reducer, written ?? state.deck), status: "error" });
+      set({ status: "error" });
     };
 
     const dispatch = (action: DeckAction) => {
       // Until the account's deck has arrived, the page's own deck goes on; join() adds what it learned.
       if (stopped || saved === undefined) return dispatchHere(action);
-      if (written) return void waiting.push(action);
-      const next = rules.reducer(state.deck, action);
-      const change = next === state.deck ? null : diff(saved, next);
-      if (change) write(change, next);
-      else set({ deck: next });
+      const done = rules.act(state.page, action);
+      if (done) write(done.patch, done.history);
     };
 
-    /** Adds this page's learned words to the account, and takes the account's round if it has one. */
-    const join = (theirs: AccountDeck | null, status: AccountStatus) => {
-      const mine = state.deck;
-      const deck = theirs ? take({ ...theirs, learned: [...new Set([...theirs.learned, ...mine.learned])] }) : mine;
-      const change = diff(theirs, deck);
-      if (change) write(change, deck);
-      else set({ deck, status });
+    /** Takes the account's deck, and adds this page's learned words to it. This page's grades can't be undone there. */
+    const join = (theirs: Deck) => {
+      const added = rules.join(theirs, state.page.deck);
+      const patch = current ? added : apply(theirs, added ?? {});
+      if (patch) write(patch, []);
+      else show([]);
     };
 
-    /** The account's deck, as this page shows it. A new step remounts the card, so it only gets one when the round really changed. */
-    const take = ({ position, learned }: AccountDeck): DeckState => {
-      const deck = rules.adopt(state.deck, position, learned);
-      return samePosition(deck, state.deck) ? deck : { ...deck, step: state.deck.step + 1 };
-    };
-
-    const receive = (theirs: AccountDeck | null, settled: boolean) => {
+    const receive = (document: AccountDocument | null, isSettled: boolean) => {
       const first = saved === undefined;
-      saved = theirs;
-      const status = settled ? "synced" : "syncing";
-      if (first || (!theirs && !written)) return join(theirs, status);
-      // An account without a deck, whose first one is on its way.
-      if (!theirs) return;
-
-      const deck = take(theirs);
-      // This page's own write: unlike the cloud, it knows the undo history.
-      const own = written && same(deck, written) ? written : null;
-      // Nothing new, such as the server confirming an earlier write.
-      if (!own && same(deck, state.deck)) return set({ status });
-      const actions = waiting;
-      written = null;
-      waiting = [];
-      set({ deck: own ?? deck, status });
-      actions.forEach(dispatch);
+      saved = deckIn(document, state.page.deck.seed);
+      current = document?.seed !== undefined;
+      settled = isSettled;
+      if (first && saved) join(saved);
+      else update();
     };
 
     set({ status: "restoring" });
-    const unwatch = cloud.watchDeck(uid, (deck, settled) => {
-      if (!stopped) receive(deck, settled);
+    const unwatch = cloud.watchDeck(uid, (document, settled) => {
+      if (!stopped) receive(document, settled);
     }, fail);
     const stop = () => {
       stopped = true;
@@ -132,7 +138,7 @@ export function createStore(rules: Deck, loadCloud: LoadCloud, deck: DeckState =
         account.stop();
         account = null;
         // The deck belongs to the account that just left.
-        set({ deck: { ...rules.fresh(), step: state.deck.step + 1 } });
+        set({ page: rules.show(state.page, rules.fresh()) });
       }
       if (uid) account = follow(cloud, uid);
       else set({ status: "signedOut" });

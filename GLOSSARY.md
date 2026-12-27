@@ -33,13 +33,13 @@ Answered wrong, and so held for the next round. A miss under one filter takes th
 _Avoid_: Failed, wrong
 
 **Start over**:
-Forget the learned words of the current filter and begin its rounds again. Filters that share words with it begin again too; the others keep their place.
+Forget what is remembered about the words of the current filter and begin its round again. Those words also come back under the other filters, which otherwise keep their place. Under All, this is the same as Reset.
 _Avoid_: Restart, new round
 
 **Reset**:
-Forget every learned word and begin again under every filter.
+Forget every mark and begin again under every filter.
 _Avoid_: Clear, start over
 
 **Account's deck**:
-The deck saved to the learner's account. Words learned on different devices are combined; for the round in progress, the last device to save wins.
+The deck saved to the learner's account. What is learned and missed on different devices is combined; for the settings and the start of each round, the last device to save wins.
 _Avoid_: Cloud deck, remote, saved copy

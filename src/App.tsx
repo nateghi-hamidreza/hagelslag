@@ -22,8 +22,6 @@ export default function App({ words, loadCloud }: Props) {
     card, left, right, missed, learned, size, progress, ended, settings, account, canUndo, canReset,
     grade: saveGrade, undo: undoGrade, reset: resetAll, nextRound, startOver, setDir, setType, setMode,
   } = useProgress(words, loadCloud);
-  /** Words the next round will hold. */
-  const toLearn = size - learned;
   const cardKey = card?.key ?? null;
   const wordId = card?.word.id;
 
@@ -140,12 +138,10 @@ export default function App({ words, loadCloud }: Props) {
                   <h2>Round done</h2>
                   <p>
                     {right} right, {missed} missed.{" "}
-                    {toLearn === missed
-                      ? `Next round is just the ${missed} missed ${missed === 1 ? "word" : "words"}.`
-                      : `Next round has the ${toLearn} ${toLearn === 1 ? "word" : "words"} still to learn.`}
+                    {`Next round is just the ${missed} missed ${missed === 1 ? "word" : "words"}.`}
                   </p>
                   <button className="primary" onClick={nextRound}>
-                    Next round: {toLearn} {toLearn === missed ? "missed" : "to learn"}
+                    Next round: {missed} missed
                   </button>
                 </>
               ) : (

@@ -4,63 +4,81 @@ import type { Direction } from "./check";
 export type Mode = "swipe" | "type";
 export type TypeFilter = "all" | WordType;
 
-/** Where you are in one filter's rounds: kept per filter so switching filters doesn't lose it. */
-export interface Round {
-  /** Ids still to go this round; the first one is on screen. */
-  queue: string[];
-  /** Ids answered right this round. */
-  known: string[];
-  /** Missed ids, held for the next round. */
-  missed: string[];
-  /** Cards in this round. */
-  total: number;
-  /** 1 for the first pass, then 2, 3, ... Counts one filter's rounds, so never compare it between filters. */
-  round: number;
-}
-
-/** No round in here, on screen or parked, holds a learned word in its queue or missed cards. */
-export interface DeckState extends Round {
+export interface Settings {
   dir: Direction;
   type: TypeFilter;
   mode: Mode;
-  /** Goes up on every grade, so each card mounts fresh. */
-  step: number;
-  /** Every word answered right, under any filter: shared, so a noun learned under Nouns counts under All too. */
-  learned: string[];
-  /** Rounds of the filters not on screen, to pick up again when you switch back. */
-  parked: Partial<Record<TypeFilter, Round>>;
-  /** Decides the next shuffle, so the reducer stays pure. Lives only in this page, not in the cloud. */
+}
+
+/** When a word was learned and when it was last missed. A word that is both counts as learned. */
+export interface Mark {
+  learned?: number;
+  missed?: number;
+}
+
+/**
+ * Everything that is saved. The numbers in it come from one counter and only tell what came first; what is left, missed
+ * and learned, and the order of the cards, are calculated.
+ */
+export interface Deck {
+  /** Sets the order of the cards, so that learners don't all get the same one. */
   seed: number;
-  /** This round's grades that can still be undone, oldest first. Lives only in this page, not in the cloud. */
-  history?: { id: string; ok: boolean; parked: DeckState["parked"] }[];
+  settings: Settings;
+  /** When each filter's round started. A filter that isn't here started at 0. */
+  rounds: Partial<Record<TypeFilter, number>>;
+  /** By word id. */
+  marks: Record<string, Mark>;
+}
+
+/** The fields of a deck to change; null deletes. It holds absolute values, so applying it twice does no harm. */
+export interface Patch {
+  seed?: number;
+  settings?: Partial<Settings>;
+  rounds?: Deck["rounds"];
+  marks?: Record<string, { [field in keyof Mark]: number | null } | null>;
+}
+
+/** A grade that can still be undone. */
+interface Graded {
+  id: string;
+  field: keyof Mark;
+  wrote: number;
+  /** What the field held before, if anything. */
+  before: number | undefined;
+}
+
+/** The deck on screen, with what lives only in this page and is never saved. */
+export interface Page {
+  deck: Deck;
+  /** This round's grades, oldest first. */
+  history: Graded[];
+  /** Goes up whenever another card comes on screen, also when a word comes back, so each card mounts fresh. */
+  step: number;
 }
 
 export type DeckAction =
   /** Ignored unless `id` is the word on screen, so a late grade can't land on another card. */
   | { type: "grade"; id: string; ok: boolean }
-  /** Take back the last grade: the card returns to the top, and is no longer learned if it was. */
+  /** Take back the last grade of this round. */
   | { type: "undo" }
-  /** Forget everything learned, under every filter. */
+  /** Forget every word, and begin again under every filter. */
   | { type: "reset" }
-  /** Forget what was learned under this filter; filters that share no words with it keep their place. */
+  /** Forget this filter's words and begin its round again. Under All, the same as reset. */
   | { type: "startOver" }
   /** Start a round with every word of this filter that isn't learned yet. */
   | { type: "nextRound" }
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
-  /** Switch filter: resume its parked round, or start round 1 if it has none. */
   | { type: "setType"; filter: TypeFilter };
-
-/** The part of a deck that says where you are: everything saved to the account except the learned words. */
-export type Position = Omit<DeckState, "learned" | "step" | "seed" | "history">;
 
 /** What to show about the current round. */
 export interface Readout {
   /** The word on screen, if the round isn't over. */
   word: Word | undefined;
   left: number;
-  /** Answered right this round. */
+  /** Learned since this round started, under any filter. */
   right: number;
+  /** Held for the next round. */
   missed: number;
   /** Words of this filter learned under any filter, out of all its words. */
   learned: number;
@@ -71,149 +89,156 @@ export interface Readout {
   ended: "more" | "perfect" | "cleared" | null;
 }
 
-/** Shuffles with a mulberry32 generator, and returns the seed for the next shuffle. */
-function shuffle<T>(items: T[], seed: number): [T[], number] {
-  const a = items.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    const j = Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+type Fields = Record<string, unknown>;
+
+const isMap = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function merge(into: Fields, patch: Fields): Fields {
+  const out = { ...into };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else if (isMap(value) && Object.keys(value).length > 0) out[key] = merge(isMap(out[key]) ? out[key] : {}, value);
+    else out[key] = value;
   }
-  return [a, seed];
+  return out;
 }
 
-const without = (ids: string[], id: string) => ids.filter((other) => other !== id);
+/** Changes only the fields in the patch. As in a Firestore merge, an empty map replaces the whole map it lands on. */
+export const apply = <T extends object>(deck: T, patch: Patch): T => merge(deck as Fields, patch as Fields) as T;
 
-const roundOf = ({ queue, known, missed, total, round }: Round): Round => ({ queue, known, missed, total, round });
+/** One higher than the highest number in the deck. */
+function nextNumber({ rounds, marks }: Deck): number {
+  let highest = 0;
+  for (const start of Object.values(rounds)) highest = Math.max(highest, start);
+  for (const { learned = 0, missed = 0 } of Object.values(marks)) highest = Math.max(highest, learned, missed);
+  return highest + 1;
+}
 
-const mapRounds = (parked: DeckState["parked"], change: (r: Round) => Round): DeckState["parked"] =>
-  Object.fromEntries(Object.entries(parked).map(([filter, r]) => [filter, change(r)]));
+const startOf = ({ rounds, settings }: Deck) => rounds[settings.type] ?? 0;
 
-/** The round rules, over a list of words. */
-export function createDeck(words: Word[]) {
-  const byId = new Map(words.map((w) => [w.id, w]));
-  const idsFor = (filter: TypeFilter) => words.filter((w) => filter === "all" || w.t === filter).map((w) => w.id);
+const isLearned = (deck: Deck, id: string) => deck.marks[id]?.learned !== undefined;
 
-  /** Starts a round with the filter's unlearned words, setting `aside` for the round after it. */
-  const startRound = (s: DeckState, round: number, aside: string[] = []): DeckState => {
-    const learned = new Set(s.learned);
-    const [ids, seed] = shuffle(idsFor(s.type).filter((id) => !learned.has(id)), s.seed);
-    const wait = new Set(aside);
-    return {
-      ...s,
-      queue: ids.filter((id) => !wait.has(id)),
-      known: [],
-      missed: ids.filter((id) => wait.has(id)),
-      total: ids.length,
-      round,
-      seed,
-      step: s.step + 1,
-      history: [],
-    };
-  };
+/** Where a word comes in a round: an FNV-1a hash, mixed once more so that similar ids end up far apart. */
+function place(seed: number, start: number, id: string): number {
+  let h = 0x811c9dc5;
+  for (const char of `${seed}/${start}/${id}`) h = Math.imul(h ^ char.codePointAt(0)!, 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
 
-  /** Round 1 with every word, nothing learned. */
-  const fresh = (seed = Math.floor(Math.random() * 2 ** 32)): DeckState =>
-    startRound({
-      dir: "en-nl", type: "all", mode: "swipe", queue: [], known: [], missed: [], total: 0, round: 1, step: 0,
-      learned: [], parked: {}, seed,
-    }, 1);
+/** The rules, over a list of words. */
+export function createRules(words: Word[]) {
+  const wordsFor = (filter: TypeFilter) => words.filter((w) => filter === "all" || w.t === filter);
 
-  function reducer(s: DeckState, a: DeckAction): DeckState {
-    switch (a.type) {
-      case "grade": {
-        const { id, ok } = a;
-        if (s.queue[0] !== id) return s;
-        const next = { ...s, queue: s.queue.slice(1), step: s.step + 1, history: [...(s.history ?? []), { id, ok, parked: s.parked }] };
-        // A learned word leaves every round. A missed one waits for the next round, in every filter still to show it.
-        return ok
-          ? {
-              ...next,
-              known: [...s.known, id],
-              learned: [...s.learned, id],
-              parked: mapRounds(s.parked, (r) => ({ ...r, queue: without(r.queue, id), missed: without(r.missed, id) })),
-            }
-          : {
-              ...next,
-              missed: [...s.missed, id],
-              parked: mapRounds(s.parked, (r) =>
-                r.queue.includes(id) ? { ...r, queue: without(r.queue, id), missed: [...r.missed, id] } : r),
-            };
+  /** Nothing learned or missed, under any filter. */
+  const fresh = (seed = Math.floor(Math.random() * 2 ** 32)): Deck =>
+    ({ seed, settings: { dir: "en-nl", type: "all", mode: "swipe" }, rounds: {}, marks: {} });
+
+  function read(deck: Deck): Readout {
+    const start = startOf(deck);
+    const ofFilter = wordsFor(deck.settings.type);
+    let [left, right, missed, learned] = [0, 0, 0, 0];
+    let everMissed = false;
+    /** The word that comes first of those left. */
+    let word: Word | undefined;
+    let first = Infinity;
+    for (const w of ofFilter) {
+      const mark = deck.marks[w.id] ?? {};
+      if (mark.missed !== undefined) everMissed = true;
+      if (mark.learned !== undefined) {
+        learned++;
+        if (mark.learned > start) right++;
+      } else if (mark.missed !== undefined && mark.missed > start) {
+        missed++;
+      } else {
+        left++;
+        const at = place(deck.seed, start, w.id);
+        if (!word || at < first || (at === first && w.id < word.id)) [word, first] = [w, at];
       }
-      case "undo": {
-        const last = s.history?.at(-1);
-        if (!last) return s;
+    }
+    const total = left + missed + right;
+    const size = ofFilter.length;
+    return {
+      word, left, right, missed, learned, size,
+      progress: total ? 1 - left / total : 0,
+      ended: left > 0 ? null : missed > 0 ? "more" : size > 0 && !everMissed ? "perfect" : "cleared",
+    };
+  }
+
+  /** What an action changes, and the grades that can be undone after it. Null if it changes nothing. */
+  function act({ deck, history }: Page, action: DeckAction): { patch: Patch; history: Graded[] } | null {
+    const { settings } = deck;
+    const setting = (change: Partial<Settings>) => ({ patch: { settings: change }, history });
+    switch (action.type) {
+      case "grade": {
+        const { id } = action;
+        if (read(deck).word?.id !== id) return null;
+        const field = action.ok ? "learned" : "missed";
+        const wrote = nextNumber(deck);
         return {
-          ...s,
-          queue: [last.id, ...s.queue],
-          known: without(s.known, last.id),
-          missed: without(s.missed, last.id),
-          learned: last.ok ? without(s.learned, last.id) : s.learned,
-          parked: last.parked,
-          step: s.step + 1,
-          history: s.history!.slice(0, -1),
+          patch: { marks: { [id]: { [field]: wrote } } },
+          history: [...history, { id, field, wrote, before: deck.marks[id]?.[field] }],
         };
       }
+      case "undo": {
+        const last = history.at(-1);
+        if (!last) return null;
+        return { patch: { marks: { [last.id]: { [last.field]: last.before ?? null } } }, history: history.slice(0, -1) };
+      }
       case "reset":
-        return startRound({ ...s, learned: [], parked: {} }, 1);
       case "startOver": {
-        const forget = new Set(idsFor(s.type));
-        // Rounds of filters that share these words were built without them, so those filters start afresh too.
-        const parked = Object.fromEntries(
-          Object.entries(s.parked).filter(([filter]) => !idsFor(filter as TypeFilter).some((id) => forget.has(id))),
-        );
-        return startRound({ ...s, learned: s.learned.filter((id) => !forget.has(id)), parked }, 1);
+        const start = nextNumber(deck);
+        const everything = action.type === "reset" || settings.type === "all";
+        // From the marks, not the words: a word may have left the list since.
+        const forget = everything
+          ? Object.keys(deck.marks)
+          : wordsFor(settings.type).map((w) => w.id).filter((id) => id in deck.marks);
+        return {
+          patch: {
+            rounds: everything ? { all: start, n: start, v: start } : { [settings.type]: start },
+            marks: Object.fromEntries(forget.map((id) => [id, null])),
+          },
+          history: [],
+        };
       }
       case "nextRound":
-        return startRound(s, s.round + 1);
-      case "setType": {
-        if (a.filter === s.type) return s;
-        const { [a.filter]: resume, ...others } = s.parked;
-        const next: DeckState = { ...s, type: a.filter, parked: { ...others, [s.type]: roundOf(s) } };
-        return resume
-          ? { ...next, ...resume, step: s.step + 1, history: [] }
-          : startRound(next, 1, Object.values(next.parked).flatMap((r) => r.missed));
-      }
+        return { patch: { rounds: { [settings.type]: nextNumber(deck) } }, history: [] };
       case "setDir":
-        return { ...s, dir: a.dir };
+        return action.dir === settings.dir ? null : setting({ dir: action.dir });
       case "setMode":
-        return { ...s, mode: a.mode };
+        return action.mode === settings.mode ? null : setting({ mode: action.mode });
+      case "setType":
+        return action.filter === settings.type ? null : setting({ type: action.filter });
     }
   }
 
-  /** Moves this device's deck to another position and learned list, such as the account's, keeping the round rules true. */
-  function adopt(s: DeckState, position: Position, learned: string[]): DeckState {
-    const done = new Set(learned);
-    const exists = (id: string) => byId.has(id);
-    const toLearn = (id: string) => exists(id) && !done.has(id);
-    const prune = (r: Round): Round => ({
-      ...roundOf(r), queue: r.queue.filter(toLearn), known: r.known.filter(exists), missed: r.missed.filter(toLearn),
-    });
-    const { dir, type, mode, parked } = position;
-    return { dir, type, mode, ...prune(position), parked: mapRounds(parked, prune), learned, step: s.step, seed: s.seed };
-  }
-
-  function read(s: DeckState): Readout {
-    const done = new Set(s.learned);
-    const ids = idsFor(s.type);
-    const learned = ids.filter((id) => done.has(id)).length;
-    const left = s.queue.length;
+  /** Puts another deck on screen, whoever changed it, and drops the grades that can't be undone any more. */
+  function show(page: Page, deck: Deck, history = page.history): Page {
+    const before = page.deck;
+    const sameRound =
+      deck.seed === before.seed && deck.settings.type === before.settings.type && startOf(deck) === startOf(before);
     return {
-      word: byId.get(s.queue[0]),
-      left,
-      right: s.known.length,
-      missed: s.missed.length,
-      learned,
-      size: ids.length,
-      // Counts what is left, since words learned under another filter leave the round without being graded here.
-      progress: s.total ? 1 - left / s.total : 0,
-      ended: left > 0 ? null : learned < ids.length ? "more" : s.round === 1 && s.total > 0 ? "perfect" : "cleared",
+      deck,
+      history: sameRound ? history.filter(({ id, field, wrote }) => deck.marks[id]?.[field] === wrote) : [],
+      step: sameRound && read(deck).word?.id === read(before).word?.id ? page.step : page.step + 1,
     };
   }
 
-  return { fresh, reducer, read, adopt };
+  /** Does an action in this page alone. */
+  function play(page: Page, action: DeckAction): Page {
+    const done = act(page, action);
+    return done ? show(page, apply(page.deck, done.patch), done.history) : page;
+  }
+
+  /** What to add to the account's deck: the words learned in this page that it hasn't learned. */
+  function join(theirs: Deck, mine: Deck): Patch | null {
+    const ids = Object.keys(mine.marks).filter((id) => isLearned(mine, id) && !isLearned(theirs, id));
+    const learned = nextNumber(theirs);
+    return ids.length ? { marks: Object.fromEntries(ids.map((id) => [id, { learned }])) } : null;
+  }
+
+  return { fresh, read, act, show, play, join };
 }
 
-export type Deck = ReturnType<typeof createDeck>;
+export type Rules = ReturnType<typeof createRules>;

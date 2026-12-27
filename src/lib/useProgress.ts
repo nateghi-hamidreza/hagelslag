@@ -1,14 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Word } from "../data/words";
 import type { Direction } from "./check";
-import { createDeck, type Mode, type Readout, type TypeFilter } from "./deck";
+import { createRules, type Mode, type Readout, type Settings, type TypeFilter } from "./deck";
 import { createStore, type AccountStatus, type LoadCloud, type Store } from "./store";
-
-export interface Settings {
-  dir: Direction;
-  type: TypeFilter;
-  mode: Mode;
-}
 
 /** Everything the screen shows about the learner's progress, and everything it can do to it. */
 export interface Progress extends Omit<Readout, "word"> {
@@ -52,20 +46,20 @@ const actionsOn = ({ dispatch }: Store) => ({
 
 /** The learner's progress through these words, saved to their account while signed in. Both arguments count only on the first render. */
 export function useProgress(words: Word[], loadCloud: LoadCloud): Progress {
-  const [rules] = useState(() => createDeck(words));
+  const [rules] = useState(() => createRules(words));
   const [store] = useState(() => createStore(rules, loadCloud));
-  const { deck, status, ready } = useSyncExternalStore(store.subscribe, store.getState);
+  const { page, status, ready } = useSyncExternalStore(store.subscribe, store.getState);
   useEffect(() => store.start(), [store]);
   const actions = useMemo(() => actionsOn(store), [store]);
-  const { word, ...counts } = rules.read(deck);
+  const { word, ...counts } = rules.read(page.deck);
 
   return {
     ...counts,
     ...actions,
-    card: word ? { key: String(deck.step), word } : null,
-    settings: { dir: deck.dir, type: deck.type, mode: deck.mode },
+    card: word ? { key: String(page.step), word } : null,
+    settings: page.deck.settings,
     account: { status, ready, signIn: store.signIn, signOut: store.signOut },
-    canUndo: Boolean(deck.history?.length),
+    canUndo: page.history.length > 0,
     canReset: status !== "loading" && status !== "restoring",
   };
 }

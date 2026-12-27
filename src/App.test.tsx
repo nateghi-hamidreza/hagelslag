@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { Word } from "./data/words";
 import { memoryCloud } from "./lib/memoryCloud";
-import type { AccountDeck } from "./lib/cloud";
+import type { AccountDocument } from "./lib/cloud";
+import { createRules, type Mark } from "./lib/deck";
 
 const word = (t: Word["t"], nl: string, en: string): Word => ({ id: nl, t, topic: "", nl, en });
 const NOUNS = [word("n", "de fiets", "bicycle"), word("n", "het raam", "window"), word("n", "de trein", "train")];
@@ -50,7 +51,7 @@ async function finish(...miss: Word[]) {
 const open = () => void render(<App words={WORDS} loadCloud={null} />);
 
 /** Opens the page with a cloud, whose accounts hold these decks. */
-async function openWith(saved: Record<string, AccountDeck> = {}) {
+async function openWith(saved: Record<string, AccountDocument> = {}) {
   const memory = memoryCloud(saved);
   const load = async () => memory.cloud;
   render(<App words={WORDS} loadCloud={load} />);
@@ -78,16 +79,17 @@ async function openWith(saved: Record<string, AccountDeck> = {}) {
 }
 
 /** An account under All, on its first round. */
-const account = (queue: Word[], learned: Word[] = [], missed: Word[] = []): AccountDeck => {
-  const ids = (words: Word[]) => words.map((w) => w.id);
-  return {
-    position: {
-      dir: "en-nl", type: "all", mode: "swipe", queue: ids(queue), known: ids(learned), missed: ids(missed),
-      total: queue.length + learned.length + missed.length, round: 1, parked: {},
-    },
-    learned: ids(learned),
-  };
-};
+const account = (learned: Word[] = [], missed: Word[] = []) => ({
+  seed: 1,
+  settings: { dir: "en-nl", type: "all", mode: "swipe" } as const,
+  marks: Object.fromEntries<Mark>([
+    ...learned.map((w) => [w.id, { learned: 1 }] as const),
+    ...missed.map((w) => [w.id, { missed: 1 }] as const),
+  ]),
+});
+
+/** The word that such an account shows. */
+const firstOf = (saved: ReturnType<typeof account>) => createRules(WORDS).read({ rounds: {}, ...saved }).word;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -190,6 +192,17 @@ describe("undo", () => {
     expect(button("Undo last card").disabled).toBe(true);
   });
 
+  it("brings a word back face up and at rest", async () => {
+    open();
+    const first = onScreen();
+    press("Flip");
+    await right();
+    press("Undo last card");
+    expect(onScreen()).toBe(first);
+    expect(flipped()).toBe(false);
+    expect(flying()).toBe(false);
+  });
+
   it("does nothing while a card flies off", async () => {
     open();
     await right();
@@ -269,20 +282,22 @@ describe("the account", () => {
   });
 
   it("gets this page's learned words, and gives its round", async () => {
-    const page = await openWith({ me: account([NOUNS[1], NOUNS[2], VERBS[1]], [VERBS[0]], [NOUNS[0]]) });
+    const page = await openWith({ me: account([VERBS[0]], [NOUNS[0]]) });
     while (onScreen() !== NOUNS[1]) await wrong();
     await right();
     await page.signIn();
-    expect(onScreen()).toBe(NOUNS[2]);
+    expect(onScreen()).toBe(firstOf(account([VERBS[0], NOUNS[1]], [NOUNS[0]])));
     expect(stats()).toBe("2 left · 2 / 5 learned · 1 missed");
     expect(screen.getByText("Saving to your account…")).toBeTruthy();
     await page.confirmAll();
     expect(screen.getByText("Progress saved to your account")).toBeTruthy();
-    expect(page.memory.saved("me")!.learned.sort()).toEqual([NOUNS[1].id, VERBS[0].id].sort());
+    expect(page.memory.saved("me")!.marks).toEqual({
+      [VERBS[0].id]: { learned: 1 }, [NOUNS[0].id]: { missed: 1 }, [NOUNS[1].id]: { learned: 2 },
+    });
   });
 
   it("can't be reset before its deck has arrived", async () => {
-    const page = await openWith({ me: account(WORDS) });
+    const page = await openWith({ me: account() });
     press("Sign in with Google");
     await wait();
     expect(screen.getByText("Loading your progress…")).toBeTruthy();
@@ -307,16 +322,23 @@ describe("the account", () => {
   });
 
   it("shows what another device did", async () => {
-    const page = await openWith({ me: account(WORDS) });
+    const page = await openWith({ me: account() });
     await page.signIn();
-    expect(onScreen()).toBe(WORDS[0]);
-    await page.cloud(() => page.memory.saveElsewhere("me", account(WORDS.slice(2), WORDS.slice(0, 2))));
-    expect(onScreen()).toBe(WORDS[2]);
+    const first = onScreen()!;
+    expect(first).toBe(firstOf(account()));
+    const other = WORDS.find((w) => w !== first)!;
+    press("Flip");
+    await page.cloud(() => page.memory.saveElsewhere("me", account([other])));
+    expect(onScreen()).toBe(first);
+    expect(flipped()).toBe(true);
+    await page.cloud(() => page.memory.saveElsewhere("me", account([first, other])));
+    expect(onScreen()).toBe(firstOf(account([first, other])));
+    expect(flipped()).toBe(false);
     expect(stats()).toBe("3 left · 2 / 5 learned");
   });
 
   it("keeps the page's progress when the server refuses a write", async () => {
-    const page = await openWith({ me: account(WORDS) });
+    const page = await openWith({ me: account() });
     await page.signIn();
     await right();
     await page.cloud(() => page.memory.refuse());
