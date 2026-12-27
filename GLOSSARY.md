@@ -16,6 +16,14 @@ _Avoid_: Level, session
 The words still to go in the current round, including the one on screen. Missed words are not left; they wait for the next round.
 _Avoid_: Remaining, to learn
 
+**Grade**:
+The learner's verdict on the card on screen: right or wrong.
+_Avoid_: Mark, score
+
+**Mark**:
+What is remembered about one word: when it was learned and when it was last missed. A word that is both counts as learned.
+_Avoid_: Grade, result, status
+
 **Learned**:
 Answered right, under any filter. Counted against all the words of the filter, not just the current round.
 _Avoid_: Known, done
