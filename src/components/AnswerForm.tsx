@@ -1,28 +1,26 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { WORDS, type Word } from "../data/words";
-import { checkAnswer, sameMeaning, type CheckResult, type Direction } from "../lib/check";
+import { useEffect, useRef, type FormEvent } from "react";
+import type { CheckResult, Direction } from "../lib/check";
 
 interface Props {
-  word: Word;
   dir: Direction;
-  onChecked: (result: CheckResult) => void;
+  guess: string;
+  /** Null until the answer is checked. */
+  result: CheckResult | null;
+  onGuess: (guess: string) => void;
+  onCheck: () => void;
   onNext: (ok: boolean) => void;
 }
 
-/** Remount it (via key) for each new card to clear the guess. */
-export function AnswerForm({ word, dir, onChecked, onNext }: Props) {
-  const [guess, setGuess] = useState("");
-  const [result, setResult] = useState<CheckResult | null>(null);
+/** Remount it (via key) for each new card to focus it. */
+export function AnswerForm({ dir, guess, result, onGuess, onCheck, onNext }: Props) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => input.current?.focus(), []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (result) return onNext(result.ok);
-    const r = checkAnswer(guess, word, dir, sameMeaning(word, WORDS));
-    setResult(r);
-    onChecked(r);
+    if (result) onNext(result.ok);
+    else onCheck();
   };
 
   return (
@@ -38,7 +36,7 @@ export function AnswerForm({ word, dir, onChecked, onNext }: Props) {
           spellCheck={false}
           placeholder="your answer"
           value={guess}
-          onChange={(e) => setGuess(e.target.value)}
+          onChange={(e) => onGuess(e.target.value)}
         />
         <button className="primary" type="submit">{result ? "Next" : "Check"}</button>
       </div>

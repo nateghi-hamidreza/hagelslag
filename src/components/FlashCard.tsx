@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from "react";
-import type { Word } from "../data/words";
+import { KIND_NAMES, type Word } from "../data/words";
 import { forms, type Direction } from "../lib/check";
 
 export type Exit = "yes" | "no" | null;
@@ -19,19 +19,17 @@ const SWIPE_AT = 100;
 /** Moves smaller than this (px) count as a tap. */
 const TAP_UNDER = 6;
 
-const kind = (w: Word) => (w.t === "n" ? "Noun" : "Verb");
-
 function faces(w: Word, dir: Direction) {
   const en = forms(w.en);
   const nl = forms(w.nl);
   return dir === "en-nl"
     ? {
-        front: { tag: `${kind(w)} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : w.t === "n" ? "de or het?" : "" },
-        back: { tag: `${kind(w)} · Dutch`, word: nl[0], hint: "" },
+        front: { tag: `${KIND_NAMES[w.t]} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : w.t === "n" ? "de or het?" : "" },
+        back: { tag: `${KIND_NAMES[w.t]} · Dutch`, word: nl[0], hint: "" },
       }
     : {
-        front: { tag: `${kind(w)} · Dutch`, word: nl[0], hint: "" },
-        back: { tag: `${kind(w)} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : "" },
+        front: { tag: `${KIND_NAMES[w.t]} · Dutch`, word: nl[0], hint: "" },
+        back: { tag: `${KIND_NAMES[w.t]} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : "" },
       };
 }
 

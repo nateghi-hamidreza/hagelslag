@@ -25,5 +25,6 @@ export function convert({ position, learned = [] }: OldDeck, seed: number): Deck
     settings: { dir, type, mode },
     rounds: Object.fromEntries([type, ...Object.keys(parked)].map((filter) => [filter, 1])),
     marks,
+    words: {},
   };
 }

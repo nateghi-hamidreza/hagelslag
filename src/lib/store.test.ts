@@ -5,7 +5,7 @@ import { apply, createRules, type Deck, type DeckAction, type Mark, type Patch }
 import { memoryCloud } from "./memoryCloud";
 import { createStore } from "./store";
 
-const word = (t: Word["t"]) => (id: string): Word => ({ id, t, topic: "", nl: id, en: id });
+const word = (t: Word["t"]) => (id: string): Word => ({ id, t, nl: id, en: id });
 const WORDS = [...["dag", "huis", "boek"].map(word("n")), ...["eten", "lopen"].map(word("v"))];
 const rules = createRules(WORDS);
 
@@ -194,7 +194,7 @@ describe("saving", () => {
     expect(memory.unconfirmed()).toEqual([{ marks: { dag: { learned: null } } }]);
     await memory.confirm();
     expect(page.top()).toBe("dag");
-    expect(Object.keys(memory.saved("me")!).sort()).toEqual(["marks", "rounds", "seed", "settings"]);
+    expect(Object.keys(memory.saved("me")!).sort()).toEqual(["marks", "rounds", "seed", "settings", "words"]);
   });
 
   it("writes nothing when an action changes nothing", async () => {
@@ -237,7 +237,7 @@ describe("an empty map", () => {
   it("is not written by a reset that sees no marks, so another device's survive", async () => {
     const { memory, page } = await following(deckOf());
     page.do(reset);
-    expect(memory.unconfirmed()).toEqual([{ rounds: { all: 1, n: 1, v: 1 } }]);
+    expect(memory.unconfirmed()).toEqual([{ rounds: { all: 1, n: 1, v: 1, o: 1 } }]);
     elsewhere(memory, { marks: { dag: { learned: 1 } } });
     await memory.confirm();
     expect(memory.saved("me")!.marks).toEqual({ dag: { learned: 1 } });
@@ -418,7 +418,7 @@ describe("an account saved by an earlier version", () => {
       seed: 99, settings: { dir: "nl-en", type: "n", mode: "type" }, rounds: { n: 1, v: 1 },
       marks: { dag: { learned: 2 }, eten: { learned: 2 }, huis: { missed: 2 }, lopen: { missed: 2 } },
     };
-    expect(page.deck()).toEqual(deck);
+    expect(page.deck()).toEqual({ ...deck, words: {} });
     expect(page.read()).toMatchObject({ word: { id: "boek" }, left: 1, right: 1, missed: 1 });
     expect(memory.unconfirmed()).toEqual([deck]);
     await memory.confirm();

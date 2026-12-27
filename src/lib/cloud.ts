@@ -2,7 +2,7 @@ import type { Deck, Patch } from "./deck";
 import type { OldDeck } from "./legacy";
 
 /**
- * What a user's document holds: a deck, without `rounds` or `marks` while they are empty. Next to it, or instead of it,
+ * What a user's document holds: a deck, without `rounds`, `marks` or `words` while they are empty. Next to it, or instead of it,
  * can be what earlier versions saved. That is never written again: it is a backup, and tabs still running the old code need it.
  */
 export type AccountDocument = Partial<Deck> & Partial<OldDeck>;

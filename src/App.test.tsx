@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { Word } from "./data/words";
 import { memoryCloud } from "./lib/memoryCloud";
 import type { AccountDocument } from "./lib/cloud";
-import { createRules, type Mark } from "./lib/deck";
+import { createRules, type Mark, type WordEntry } from "./lib/deck";
 
-const word = (t: Word["t"], nl: string, en: string): Word => ({ id: nl, t, topic: "", nl, en });
+const word = (t: Word["t"], nl: string, en: string): Word => ({ id: nl, t, nl, en });
 const NOUNS = [word("n", "de fiets", "bicycle"), word("n", "het raam", "window"), word("n", "de trein", "train")];
 const VERBS = [word("v", "zwemmen", "to swim"), word("v", "lachen", "to laugh")];
 const WORDS = [...NOUNS, ...VERBS];
@@ -89,7 +89,7 @@ const account = (learned: Word[] = [], missed: Word[] = []) => ({
 });
 
 /** The word that such an account shows. */
-const firstOf = (saved: ReturnType<typeof account>) => createRules(WORDS).read({ rounds: {}, ...saved }).word;
+const firstOf = (saved: ReturnType<typeof account>) => createRules(WORDS).read({ rounds: {}, words: {}, ...saved }).word;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -362,5 +362,395 @@ describe("the account", () => {
     await page.cloud(() => page.memory.arrive());
     await page.confirmAll();
     expect(screen.getByText("Progress saved to your account")).toBeTruthy();
+  });
+});
+
+describe("word changes", () => {
+  const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const fill = ({ kind, article, nl, en }: { kind?: string; article?: string; nl?: string; en?: string }) => {
+    if (kind) press(kind);
+    if (article) press(article);
+    if (nl !== undefined) type("Dutch", nl);
+    if (en !== undefined) type(/^English/, en);
+  };
+  const alert = () => screen.queryByRole("alert")?.textContent ?? "";
+  const rows = () => screen.queryAllByRole("listitem").map((li) => li.querySelector(".nl")!.textContent);
+  const row = (nl: string) => screen.getAllByRole("listitem").find((li) => li.querySelector(".nl")!.textContent === nl)!;
+  const has = (name: string | RegExp) => screen.queryByRole("button", { name }) !== null;
+  const openList = () => press("Word list");
+  const back = () => press("Back to practising");
+
+  /** Signed in to an account with these entries, and fully synced. */
+  async function signedIn(words: Record<string, WordEntry> = {}, saved: AccountDocument = account()) {
+    const page = await openWith({ me: { ...saved, words } });
+    await page.signIn();
+    await page.confirmAll();
+    /** What the account holds for each changed word. */
+    const entries = () => page.memory.saved("me")!.words ?? {};
+    return { ...page, entries };
+  }
+  const MOOI: WordEntry = { t: "o", nl: "mooi", en: "beautiful|pretty" };
+
+  describe("adding", () => {
+    it("saves several words in a row, which join the round", async () => {
+      const page = await signedIn();
+      openList();
+      press("Add word");
+      fill({ kind: "Noun", article: "de", nl: " kaas ", en: "cheese, a slice (thin (or not), cold)" });
+      press("Save");
+      expect(screen.getByRole("status").textContent).toContain("de kaas");
+      expect(screen.getByLabelText<HTMLInputElement>("Dutch").value).toBe("");
+      fill({ kind: "Other", nl: "tot ziens", en: "goodbye" });
+      press("Save");
+      await page.confirmAll();
+      expect(Object.values(page.entries())).toEqual(expect.arrayContaining([
+        { t: "n", nl: "de kaas", en: "cheese|a slice (thin (or not), cold)" },
+        { t: "o", nl: "tot ziens", en: "goodbye" },
+      ]));
+      expect(stats()).toBe("7 left · 0 / 7 learned");
+      press("Cancel");
+      expect(within(row("tot ziens")).getByText("Added")).toBeTruthy();
+      back();
+      press("Other");
+      expect(stats()).toBe("1 left · 0 / 1 learned");
+      expect(card()!.textContent).toContain("Other · Dutch");
+    });
+
+    it("tells what is missing", async () => {
+      const page = await signedIn();
+      openList();
+      press("Add word");
+      press("Save");
+      expect(alert()).toMatch(/noun, verb or other.*Dutch.*English/i);
+      fill({ kind: "Noun", nl: "|", en: " , (hint)" });
+      press("Save");
+      expect(alert()).toMatch(/de or het.*Dutch.*English/i);
+      fill({ article: "de", nl: "de kaas", en: "cheese" });
+      press("Save");
+      expect(alert()).toMatch(/leave out/i);
+      expect(page.memory.unconfirmed()).toEqual([]);
+      fill({ nl: "kaas" });
+      press("Save");
+      expect(alert()).toBe("");
+      expect(page.memory.unconfirmed()).toHaveLength(1);
+    });
+
+    it("refuses a duplicate and shows its translation, but takes another article or kind", async () => {
+      const page = await signedIn();
+      openList();
+      press("Add word");
+      fill({ kind: "Noun", article: "de", nl: "Fiéts", en: "bike" });
+      press("Save");
+      expect(alert()).toContain("de fiets");
+      expect(alert()).toContain("bicycle");
+      expect(page.memory.unconfirmed()).toEqual([]);
+      fill({ article: "het" });
+      press("Save");
+      fill({ kind: "Verb", nl: "fiets", en: "bike" });
+      press("Save");
+      expect(page.memory.unconfirmed()).toHaveLength(2);
+    });
+
+    it("offers to restore a deleted built-in word instead", async () => {
+      const page = await signedIn({ "de fiets": "deleted" });
+      openList();
+      press("Add word");
+      fill({ kind: "Noun", article: "de", nl: "fiets", en: "bike" });
+      press("Save");
+      expect(alert()).toContain("deleted");
+      press("Restore de fiets");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({});
+      expect(stats()).toBe("5 left · 0 / 5 learned");
+    });
+
+    it("reopens a finished round", async () => {
+      await signedIn({}, account(WORDS));
+      expect(screen.getByText("Perfect round")).toBeTruthy();
+      openList();
+      press("Add word");
+      fill({ kind: "Verb", nl: "fietsen", en: "to cycle" });
+      press("Save");
+      press("Cancel");
+      back();
+      expect(stats()).toBe("1 left · 5 / 6 learned");
+      expect(card()!.textContent).toContain("to cycle");
+    });
+
+    it("starts from the empty Other filter, with that kind chosen", async () => {
+      const page = await signedIn();
+      press("Other");
+      expect(screen.getByText("No other words yet")).toBeTruthy();
+      expect(has("Start over")).toBe(false);
+      press("Add word");
+      fill({ nl: "mooi", en: "beautiful" });
+      press("Save");
+      expect(Object.values(page.memory.unconfirmed().at(-1)!.words!)).toEqual([{ t: "o", nl: "mooi", en: "beautiful" }]);
+      press("Cancel");
+      expect(card()!.textContent).toContain("mooi");
+    });
+  });
+
+  describe("editing", () => {
+    it("is offered on the card once it is flipped, and keeps the card and its progress", async () => {
+      const page = await signedIn();
+      const w = onScreen()!;
+      expect(has("Edit")).toBe(false);
+      press("Flip");
+      press("Edit");
+      fill({ en: "something else, more" });
+      press("Save");
+      expect(flipped()).toBe(true);
+      expect(card()!.textContent).toContain("something else");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({ [w.id]: { t: w.t, nl: w.nl, en: "something else|more" } });
+      expect(stats()).toBe("5 left · 0 / 5 learned");
+    });
+
+    it("is offered in Type mode only after checking, and the answer is judged by the edited word", async () => {
+      await signedIn();
+      press("Type");
+      key(" ");
+      expect(flipped()).toBe(true);
+      expect(has("Edit")).toBe(false);
+      const w = onScreen()!;
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: `${w.nl}x` } });
+      press("Check");
+      expect(button("Got it →").disabled).toBe(true);
+      press("Edit");
+      const field = screen.getByLabelText<HTMLInputElement>("Dutch");
+      fireEvent.change(field, { target: { value: `${field.value}x` } });
+      press("Save");
+      expect(screen.getByRole("status").textContent).toBe("Correct!");
+      expect(button("Got it →").disabled).toBe(false);
+      press("Next");
+      await wait(FLY_OFF);
+      expect(stats()).toBe("4 left · 1 / 5 learned");
+    });
+
+    it("keeps a wrong answer wrong after a look at the list", async () => {
+      await signedIn();
+      press("Type");
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "fout" } });
+      press("Check");
+      openList();
+      back();
+      expect(button("Got it →").disabled).toBe(true);
+      expect(has("Next")).toBe(true);
+    });
+
+    it("keeps the mark of a learned word, and restores its original", async () => {
+      const page = await signedIn({}, account([NOUNS[0]]));
+      openList();
+      press("Edit de fiets");
+      expect(button("de").getAttribute("aria-pressed")).toBe("true");
+      expect(has("Restore original")).toBe(false);
+      fill({ nl: "bakfiets", en: "cargo bike" });
+      press("Save");
+      expect(within(row("de bakfiets")).getByText("Edited")).toBeTruthy();
+      expect(stats()).toBe("4 left · 1 / 5 learned");
+      press("Edit de bakfiets");
+      press("Restore original");
+      expect(rows()).toContain("de fiets");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({});
+      expect(stats()).toBe("4 left · 1 / 5 learned");
+    });
+
+    it("refuses a duplicate of another word, but not of itself", async () => {
+      const page = await signedIn({ x1: MOOI });
+      openList();
+      press("Edit mooi");
+      expect(screen.getByLabelText<HTMLInputElement>(/^English/).value).toBe("beautiful, pretty");
+      fill({ kind: "Verb", nl: "lachen" });
+      press("Save");
+      expect(alert()).toContain("to laugh");
+      fill({ kind: "Other", nl: "Mooi" });
+      press("Save");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({ x1: { t: "o", nl: "Mooi", en: "beautiful|pretty" } });
+    });
+
+    it("compares a typed answer with added words", async () => {
+      await signedIn({
+        x1: { t: "v", nl: "loeien", en: "to roar" }, x2: { t: "v", nl: "brullen", en: "to roar" }, zwemmen: "deleted", lachen: "deleted",
+      });
+      press("Verbs");
+      press("Type");
+      const other = card()!.querySelector(".back .word")!.textContent === "loeien" ? "brullen" : "loeien";
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: other } });
+      press("Check");
+      expect(screen.getByRole("status").textContent).toContain("Same meaning");
+    });
+  });
+
+  describe("deleting and restoring", () => {
+    it("deletes an added word for good, but only after asking", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const page = await signedIn({ x1: MOOI });
+      openList();
+      press("Edit mooi");
+      press("Delete");
+      expect(confirm.mock.calls[0][0]).toMatch(/can't get it back/);
+      expect(page.memory.unconfirmed()).toEqual([]);
+      confirm.mockReturnValue(true);
+      press("Delete");
+      expect(rows()).not.toContain("mooi");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({});
+      expect(stats()).toBe("5 left · 0 / 5 learned");
+    });
+
+    it("deletes a built-in word with its mark, and restores it unlearned in its original form", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const page = await signedIn({ "de fiets": { t: "n", nl: "de bakfiets", en: "cargo bike" } }, account([NOUNS[0]]));
+      openList();
+      press("Edit de bakfiets");
+      press("Delete");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({ "de fiets": "deleted" });
+      expect(page.memory.saved("me")!.marks).toEqual({});
+      expect(stats()).toBe("4 left · 0 / 4 learned");
+      expect(screen.getByRole("heading", { name: "Deleted" })).toBeTruthy();
+      // Graded on a device that was offline.
+      await page.cloud(() => page.memory.saveElsewhere("me", { ...page.memory.saved("me"), marks: { "de fiets": { learned: 9 } } }));
+      expect(stats()).toBe("4 left · 0 / 4 learned");
+      press("Restore de fiets");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({});
+      expect(stats()).toBe("5 left · 0 / 5 learned");
+      expect(screen.queryByRole("heading", { name: "Deleted" })).toBeNull();
+    });
+
+    it("refuses to restore when another word has taken the Dutch", async () => {
+      const x1: WordEntry = { t: "n", nl: "de fiets", en: "bike" };
+      const page = await signedIn({ "de fiets": "deleted", "het raam": { t: "n", nl: "het glas", en: "glass" }, x1, x2: { t: "n", nl: "het raam", en: "pane" } });
+      openList();
+      press("Restore de fiets");
+      expect(alert()).toContain("bike");
+      press("Edit het glas");
+      press("Restore original");
+      expect(alert()).toContain("pane");
+      expect(page.memory.unconfirmed()).toEqual([]);
+    });
+  });
+
+  describe("the word list", () => {
+    it("sorts by the Dutch without the article, and searches both languages", async () => {
+      await signedIn({ x1: MOOI, "de trein": "deleted" });
+      openList();
+      expect(rows()).toEqual(["de fiets", "lachen", "mooi", "het raam", "zwemmen", "de trein"]);
+      type("Search", "PRETTY");
+      expect(rows()).toEqual(["mooi"]);
+      type("Search", "de f");
+      expect(rows()).toEqual(["de fiets"]);
+      press("Edit de fiets");
+      press("Cancel");
+      expect(rows()).toEqual(["de fiets"]);
+      type("Search", "zzz");
+      expect(screen.getByText("No words found")).toBeTruthy();
+    });
+
+    it("comes back to the same card, and turns the shortcuts off meanwhile", async () => {
+      await signedIn();
+      await right();
+      const w = onScreen();
+      openList();
+      expect(card()).toBeNull();
+      key("ArrowRight");
+      key("z", { ctrlKey: true });
+      press("Add word");
+      key("ArrowLeft");
+      await wait(FLY_OFF);
+      expect(stats()).toBe("4 left · 1 / 5 learned");
+      press("Cancel");
+      back();
+      expect(onScreen()).toBe(w);
+    });
+  });
+
+  describe("and the account", () => {
+    it("asks to sign in while signed out", async () => {
+      const page = await openWith({ me: account() });
+      press("Flip");
+      expect(has("Edit")).toBe(false);
+      openList();
+      expect(rows()).toHaveLength(5);
+      expect(has("Add word") || has(/^Edit/)).toBe(false);
+      press("Sign in to add words");
+      await wait();
+      expect(has("Add word")).toBe(false);
+      await page.cloud(() => page.memory.arrive());
+      expect(has("Add word")).toBe(true);
+    });
+
+    it("mentions no word changes without a cloud", () => {
+      open();
+      press("Flip");
+      expect(has("Edit")).toBe(false);
+      press("Other");
+      expect(has(/add/i)).toBe(false);
+      openList();
+      expect(rows()).toHaveLength(5);
+      expect(has(/add|edit|restore/i)).toBe(false);
+    });
+
+    it("turns word changes off when sync stops, also in an open form", async () => {
+      const page = await signedIn({ "de trein": "deleted" });
+      await right();
+      openList();
+      press("Edit de fiets");
+      await page.cloud(() => page.memory.refuse());
+      expect(screen.queryByLabelText("Dutch")).toBeNull();
+      expect(has(/add|edit|restore/i)).toBe(false);
+      expect(rows()).toContain("de fiets");
+    });
+
+    it("takes the last change from two devices as a whole", async () => {
+      const page = await signedIn();
+      const elsewhere = (entry: WordEntry) =>
+        page.cloud(() => page.memory.saveElsewhere("me", { ...page.memory.saved("me"), words: { "de fiets": entry } }));
+      openList();
+      press("Edit de fiets");
+      fill({ en: "bike" });
+      await elsewhere("deleted");
+      press("Save");
+      await page.confirmAll();
+      expect(page.entries()).toEqual({ "de fiets": { t: "n", nl: "de fiets", en: "bike" } });
+      await elsewhere({ t: "o", nl: "fiets", en: "cycle" });
+      expect(rows()).toContain("fiets");
+      expect(rows()).not.toContain("de fiets");
+    });
+
+    it("leaves no search or refused restore behind on signing out", async () => {
+      const page = await signedIn({ "de fiets": "deleted", x1: { t: "n", nl: "de fiets", en: "secret" } });
+      openList();
+      type("Search", "secret");
+      type("Search", "fiets");
+      press("Restore de fiets");
+      expect(alert()).toContain("secret");
+      press("Sign out");
+      await wait();
+      expect(alert()).toBe("");
+      expect(screen.getByLabelText<HTMLInputElement>("Search").value).toBe("");
+      await page.cloud(() => page.memory.user("you"));
+      await page.cloud(() => page.memory.arrive());
+      expect(alert()).toBe("");
+    });
+
+    it("takes the words along on signing out, with an open form", async () => {
+      const page = await signedIn({ x1: MOOI });
+      openList();
+      press("Edit mooi");
+      press("Sign out");
+      await wait();
+      expect(rows()).toHaveLength(5);
+      expect(rows()).not.toContain("mooi");
+      await page.cloud(() => page.memory.user("you"));
+      await page.cloud(() => page.memory.arrive());
+      await page.confirmAll();
+      expect(screen.queryByLabelText("Dutch")).toBeNull();
+      expect(page.memory.saved("you")).not.toHaveProperty("words");
+    });
   });
 });

@@ -1,5 +1,5 @@
-import type { Word, WordType } from "../data/words";
-import type { Direction } from "./check";
+import type { Word, WordContent, WordType } from "../data/words";
+import { isDuplicate, type Direction } from "./check";
 
 export type Mode = "swipe" | "type";
 export type TypeFilter = "all" | WordType;
@@ -16,6 +16,18 @@ export interface Mark {
   missed?: number;
 }
 
+/** An added or edited word, always whole, or a built-in word that was deleted. */
+export type WordEntry = WordContent | "deleted";
+
+/** Where a word comes from: the app, the app but changed by the learner, or the learner. */
+export type Origin = "builtIn" | "edited" | "added";
+
+/** The word that stands in the way of a change. A deleted one can be restored instead. */
+export interface Clash {
+  word: Word;
+  deleted: boolean;
+}
+
 /**
  * Everything that is saved. The numbers in it come from one counter and only tell what came first; what is left, missed
  * and learned, and the order of the cards, are calculated.
@@ -28,6 +40,8 @@ export interface Deck {
   rounds: Partial<Record<TypeFilter, number>>;
   /** By word id. */
   marks: Record<string, Mark>;
+  /** The learner's own changes to the built-in list, by word id. */
+  words: Record<string, WordEntry>;
 }
 
 /** The fields of a deck to change; null deletes. It holds absolute values, so applying it twice does no harm. */
@@ -36,6 +50,8 @@ export interface Patch {
   settings?: Partial<Settings>;
   rounds?: Deck["rounds"];
   marks?: Record<string, { [field in keyof Mark]: number | null } | null>;
+  /** An entry replaces the whole one before it: every word has the same fields, and "deleted" is no map. */
+  words?: Record<string, WordEntry | null>;
 }
 
 /** A grade that can still be undone. */
@@ -69,7 +85,12 @@ export type DeckAction =
   | { type: "nextRound" }
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
-  | { type: "setType"; filter: TypeFilter };
+  | { type: "setType"; filter: TypeFilter }
+  /** Add a word, under a new id, or edit one. Check for a clash first. */
+  | { type: "saveWord"; id: string; entry: WordContent }
+  | { type: "deleteWord"; id: string }
+  /** Bring back the original of an edited or deleted word. Check for a clash first. */
+  | { type: "restoreWord"; id: string };
 
 /** What to show about the current round. */
 export interface Readout {
@@ -127,17 +148,48 @@ function place(seed: number, start: number, id: string): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** The rules, over a list of words. */
-export function createRules(words: Word[]) {
-  const wordsFor = (filter: TypeFilter) => words.filter((w) => filter === "all" || w.t === filter);
+/** The rules, over the built-in words. */
+export function createRules(builtIn: Word[]) {
+  const originals = new Map(builtIn.map((w) => [w.id, w]));
+  const lists = new WeakMap<Deck["words"], { words: Word[]; deleted: Word[] }>();
+
+  /** The words to practise, and the originals of the deleted ones. The same arrays until the learner's changes differ. */
+  function wordsIn({ words: entries }: Deck) {
+    let list = lists.get(entries);
+    if (!list) {
+      const changed = Object.entries(entries).flatMap(([id, entry]) => (entry === "deleted" ? [] : [{ id, ...entry }]));
+      list = {
+        words: [...builtIn.filter((w) => !(w.id in entries)), ...changed],
+        deleted: builtIn.filter((w) => entries[w.id] === "deleted"),
+      };
+      lists.set(entries, list);
+    }
+    return list;
+  }
+
+  const wordsFor = (deck: Deck) => wordsIn(deck).words.filter((w) => deck.settings.type === "all" || w.t === deck.settings.type);
+
+  function originOf({ words }: Deck, id: string): Origin {
+    if (!originals.has(id)) return "added";
+    return id in words && words[id] !== "deleted" ? "edited" : "builtIn";
+  }
+
+  /** What keeps this word from being saved under this id, or, without a word, the original from being restored. */
+  function clash(deck: Deck, id: string, entry: WordContent | undefined = originals.get(id)): Clash | null {
+    if (!entry) return null;
+    const { words, deleted } = wordsIn(deck);
+    const isOther = (w: Word) => w.id !== id && isDuplicate(w, entry);
+    const word = words.find(isOther) ?? deleted.find(isOther);
+    return word ? { word, deleted: deck.words[word.id] === "deleted" } : null;
+  }
 
   /** Nothing learned or missed, under any filter. */
   const fresh = (seed = Math.floor(Math.random() * 2 ** 32)): Deck =>
-    ({ seed, settings: { dir: "en-nl", type: "all", mode: "swipe" }, rounds: {}, marks: {} });
+    ({ seed, settings: { dir: "en-nl", type: "all", mode: "swipe" }, rounds: {}, marks: {}, words: {} });
 
   function read(deck: Deck): Readout {
     const start = startOf(deck);
-    const ofFilter = wordsFor(deck.settings.type);
+    const ofFilter = wordsFor(deck);
     let [left, right, missed, learned] = [0, 0, 0, 0];
     let everMissed = false;
     /** The word that comes first of those left. */
@@ -193,10 +245,10 @@ export function createRules(words: Word[]) {
         // From the marks, not the words: a word may have left the list since.
         const forget = everything
           ? Object.keys(deck.marks)
-          : wordsFor(settings.type).map((w) => w.id).filter((id) => id in deck.marks);
+          : wordsFor(deck).map((w) => w.id).filter((id) => id in deck.marks);
         return {
           patch: {
-            rounds: everything ? { all: start, n: start, v: start } : { [settings.type]: start },
+            rounds: everything ? { all: start, n: start, v: start, o: start } : { [settings.type]: start },
             marks: Object.fromEntries(forget.map((id) => [id, null])),
           },
           history: [],
@@ -210,6 +262,24 @@ export function createRules(words: Word[]) {
         return action.mode === settings.mode ? null : setting({ mode: action.mode });
       case "setType":
         return action.filter === settings.type ? null : setting({ type: action.filter });
+      case "saveWord": {
+        const { t, nl, en } = action.entry;
+        const now = wordsIn(deck).words.find((w) => w.id === action.id);
+        if (now && now.t === t && now.nl === nl && now.en === en) return null;
+        return { patch: { words: { [action.id]: { t, nl, en } } }, history };
+      }
+      case "deleteWord": {
+        const { id } = action;
+        if (!wordsIn(deck).words.some((w) => w.id === id)) return null;
+        return { patch: { words: { [id]: originals.has(id) ? "deleted" : null }, marks: { [id]: null } }, history };
+      }
+      case "restoreWord": {
+        const { id } = action;
+        if (!originals.has(id) || !(id in deck.words)) return null;
+        const words = { [id]: null };
+        // An offline device may have graded a deleted word in the meantime.
+        return { patch: deck.words[id] === "deleted" ? { words, marks: { [id]: null } } : { words }, history };
+      }
     }
   }
 
@@ -218,9 +288,10 @@ export function createRules(words: Word[]) {
     const before = page.deck;
     const sameRound =
       deck.seed === before.seed && deck.settings.type === before.settings.type && startOf(deck) === startOf(before);
+    const ids = new Set(wordsIn(deck).words.map((w) => w.id));
     return {
       deck,
-      history: sameRound ? history.filter(({ id, field, wrote }) => deck.marks[id]?.[field] === wrote) : [],
+      history: sameRound ? history.filter(({ id, field, wrote }) => ids.has(id) && deck.marks[id]?.[field] === wrote) : [],
       step: sameRound && read(deck).word?.id === read(before).word?.id ? page.step : page.step + 1,
     };
   }
@@ -231,14 +302,14 @@ export function createRules(words: Word[]) {
     return done ? show(page, apply(page.deck, done.patch), done.history) : page;
   }
 
-  /** What to add to the account's deck: the words learned in this page that it hasn't learned. */
+  /** What to add to the account's deck: the words learned in this page that it hasn't learned or deleted. */
   function join(theirs: Deck, mine: Deck): Patch | null {
-    const ids = Object.keys(mine.marks).filter((id) => isLearned(mine, id) && !isLearned(theirs, id));
+    const ids = Object.keys(mine.marks).filter((id) => isLearned(mine, id) && !isLearned(theirs, id) && theirs.words[id] !== "deleted");
     const learned = nextNumber(theirs);
     return ids.length ? { marks: Object.fromEntries(ids.map((id) => [id, { learned }])) } : null;
   }
 
-  return { fresh, read, act, show, play, join };
+  return { fresh, read, act, show, play, join, wordsIn, originOf, clash };
 }
 
 export type Rules = ReturnType<typeof createRules>;

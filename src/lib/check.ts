@@ -1,4 +1,4 @@
-import type { Word } from "../data/words";
+import type { Word, WordContent } from "../data/words";
 
 export type Direction = "en-nl" | "nl-en";
 
@@ -12,12 +12,12 @@ export interface CheckResult {
 export const forms = (s: string): string[] =>
   s.split("|").map((x) => x.trim()).filter(Boolean);
 
+/** Lowercase and drop accents. */
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 /** Lowercase, drop accents and punctuation, collapse spaces. */
 export const normalize = (s: string): string =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  plain(s)
     .replace(/[’`]/g, "'")
     .replace(/[.,!?;:]/g, "")
     .replace(/\s+/g, " ")
@@ -26,7 +26,7 @@ export const normalize = (s: string): string =>
 const stripEn = (s: string) => s.replace(/^(to|the|a|an) /, "");
 
 /** Bracketed text is a hint, not part of the answer: "to take (medicine)" -> "to take". */
-const answerPart = (s: string) => normalize(s.replace(/\([^)]*\)/g, ""));
+export const answerPart = (s: string) => normalize(s.replace(/\([^)]*\)/g, ""));
 
 const splitNl = (s: string): [string | null, string] => {
   const m = s.match(/^(de|het|een) (.+)$/);
@@ -60,6 +60,9 @@ export function sameMeaning(word: Word, all: Word[]): Word[] {
 
 /** Only evens out what a keyboard decides by itself: apostrophe style, how accents are encoded, stray spaces. */
 const tidy = (s: string) => s.normalize("NFC").replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
+
+/** Whether two words have the same kind and Dutch, whatever the capitals and accents. A noun's article counts. */
+export const isDuplicate = (a: WordContent, b: WordContent) => a.t === b.t && plain(tidy(a.nl)) === plain(tidy(b.nl));
 
 /** Exactly as written, with or without the bracketed hint. */
 const isExact = (guess: string, form: string) =>

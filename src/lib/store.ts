@@ -30,7 +30,10 @@ export interface Store {
 
 /** The deck in a user's document, or null if there is no whole one. An old one is converted, with this seed. */
 function deckIn(saved: AccountDocument | null, seed: number): Deck | null {
-  if (saved?.seed !== undefined) return { seed: saved.seed, settings: saved.settings!, rounds: saved.rounds ?? {}, marks: saved.marks ?? {} };
+  if (saved?.seed !== undefined) {
+    const { seed, settings, rounds = {}, marks = {}, words = {} } = saved;
+    return { seed, settings: settings!, rounds, marks, words };
+  }
   return saved?.position ? convert({ position: saved.position, learned: saved.learned }, seed) : null;
 }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Word } from "../data/words";
-import { apply, createRules, type Deck, type DeckAction, type Page, type TypeFilter } from "./deck";
+import { apply, createRules, type Deck, type DeckAction, type Page, type TypeFilter, type WordEntry } from "./deck";
 
-const word = (t: Word["t"]) => (id: string): Word => ({ id, t, topic: "", nl: id, en: id });
+const word = (t: Word["t"]) => (id: string): Word => ({ id, t, nl: id, en: id });
 const WORDS = [...["dag", "huis", "boek"].map(word("n")), ...["eten", "lopen"].map(word("v"))];
 const NOUNS = ["dag", "huis", "boek"];
 const VERBS = ["eten", "lopen"];
@@ -346,7 +346,7 @@ describe("reset", () => {
     const deck = { ...rules.fresh(1), marks: { gone: { learned: 6 } } };
     const p = run(right(page(deck), "dag", "eten"), { type: "setMode", mode: "type" }, to("v"), reset);
     expect(p.deck).toEqual({
-      seed: 1, settings: { dir: "en-nl", type: "v", mode: "type" }, rounds: { all: 9, n: 9, v: 9 }, marks: {},
+      seed: 1, settings: { dir: "en-nl", type: "v", mode: "type" }, rounds: { all: 9, n: 9, v: 9, o: 9 }, marks: {}, words: {},
     });
     expect(sorted(left(p))).toEqual(VERBS);
     expect(run(p, undo)).toBe(p);
@@ -359,5 +359,71 @@ describe("join", () => {
     const mine = wrong(right(page(), "dag", "huis", "eten"), "boek").deck;
     expect(rules.join(theirs, mine)).toEqual({ marks: { huis: { learned: 6 }, eten: { learned: 6 } } });
     expect(rules.join(theirs, wrong(page(), "boek").deck)).toBeNull();
+  });
+});
+
+describe("word changes", () => {
+  const save = (id: string, t: Word["t"], nl: string, en = nl): DeckAction => ({ type: "saveWord", id, entry: { t, nl, en } });
+  const remove = (id: string): DeckAction => ({ type: "deleteWord", id });
+  const restore = (id: string): DeckAction => ({ type: "restoreWord", id });
+  const having = (words: Record<string, WordEntry>, marks: Deck["marks"] = {}) => page({ ...rules.fresh(1), words, marks });
+
+  it("reopens a finished round with an added word", () => {
+    const end = right(nouns(), ...NOUNS);
+    expect(read(end).ended).toBe("perfect");
+    const p = run(end, save("x1", "n", "de kaas"));
+    expect(read(p)).toMatchObject({ word: { id: "x1", nl: "de kaas" }, left: 1, learned: 3, size: 4, ended: null });
+    expect(read(run(p, to("v"))).size).toBe(2);
+  });
+
+  it("keeps the mark, the card and the grades to undo of an edited word", () => {
+    const p = right(page(), "dag");
+    const q = run(p, save("dag", "n", "de dag", "day"), save(top(p), "o", "iets"));
+    expect(q.deck.marks).toEqual(p.deck.marks);
+    expect(read(q)).toMatchObject({ word: { id: top(p), nl: "iets" }, learned: 1 });
+    expect(q.step).toBe(p.step);
+    expect(read(run(q, undo)).learned).toBe(0);
+  });
+
+  it("deletes a word with its mark, so its grade can't be undone", () => {
+    const p = run(right(page(), "dag"), remove("dag"));
+    expect(p.deck).toMatchObject({ marks: {}, words: { dag: "deleted" } });
+    expect(read(p)).toMatchObject({ size: 4, learned: 0, left: 4 });
+    expect(run(p, undo)).toBe(p);
+  });
+
+  it("can still undo the grade of a word that moved to another filter", () => {
+    const p = run(right(nouns(), "dag"), save("dag", "v", "dagen"));
+    expect(p.deck.marks).toEqual({ dag: { learned: 1 } });
+    expect(run(p, undo).deck.marks.dag?.learned).toBeUndefined();
+  });
+
+  it("can't undo the grade of a word deleted elsewhere, whatever its mark says", () => {
+    const p = right(page(), "dag");
+    expect(rules.show(p, apply(p.deck, { words: { dag: "deleted" } })).history).toEqual([]);
+  });
+
+  it("removes an added word altogether", () => {
+    const p = run(having({ x1: { t: "o", nl: "mooi", en: "beautiful" } }, { x1: { missed: 1 } }), remove("x1"));
+    expect(p.deck).toMatchObject({ words: {}, marks: {} });
+    expect(run(p, remove("x1"))).toBe(p);
+  });
+
+  it("restores a deleted word unlearned, but leaves the mark of an edited one", () => {
+    const words: Record<string, WordEntry> = { dag: "deleted", huis: { t: "n", nl: "het pand", en: "building" } };
+    const p = run(having(words, { dag: { learned: 1 }, huis: { learned: 2 } }), restore("dag"), restore("huis"));
+    expect(p.deck).toMatchObject({ words: {}, marks: { huis: { learned: 2 } } });
+    expect(p.deck.marks).not.toHaveProperty("dag");
+    expect(read(p)).toMatchObject({ size: 5, learned: 1 });
+  });
+
+  it("stay through start over and reset", () => {
+    const words: Record<string, WordEntry> = { dag: "deleted", x1: { t: "n", nl: "de kaas", en: "cheese" } };
+    expect(run(having(words), to("n"), startOver, reset).deck.words).toEqual(words);
+  });
+
+  it("don't let a deleted word be joined to the account as learned", () => {
+    const theirs: Deck = { ...rules.fresh(2), words: { dag: "deleted" } };
+    expect(rules.join(theirs, right(page(), "dag", "huis").deck)).toEqual({ marks: { huis: { learned: 1 } } });
   });
 });

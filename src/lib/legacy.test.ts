@@ -13,6 +13,7 @@ it("turns the learned words and the lists of every round into marks", () => {
     settings,
     rounds: { n: 1, all: 1 },
     marks: { dag: { learned: 2 }, eten: { learned: 2 }, boek: { learned: 1 }, huis: { missed: 2 }, lopen: { missed: 2 } },
+    words: {},
   });
 });
 
@@ -22,5 +23,5 @@ it("lets learned win from missed, and does not trust a known word that isn't lea
 });
 
 it("handles a deck where nothing happened yet", () => {
-  expect(convert({ position: { ...settings, known: [], missed: [] } }, 7)).toEqual({ seed: 7, settings, rounds: { n: 1 }, marks: {} });
+  expect(convert({ position: { ...settings, known: [], missed: [] } }, 7)).toEqual({ seed: 7, settings, rounds: { n: 1 }, marks: {}, words: {} });
 });

@@ -97,6 +97,11 @@ describe("word list", () => {
     expect(WORDS.filter((w) => w.t === "n" && !/^(de|het) /.test(w.nl))).toEqual([]);
   });
 
+  it("has no two words with the same kind and Dutch", () => {
+    const keys = WORDS.map((w) => `${w.t} ${normalize(w.nl)}`);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+  });
+
   it("has an English answer for every word", () => {
     expect(WORDS.filter((w) => !w.en.trim())).toEqual([]);
   });
