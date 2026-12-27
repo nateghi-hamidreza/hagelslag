@@ -73,6 +73,8 @@ export default function App() {
 
   const known = deck.known.length;
   const missed = deck.missed.length;
+  /** Cards still to go this round, the one on screen included. */
+  const left = deck.queue.length;
   /** Words of this filter answered right under any filter, out of all its words. */
   const { learned, size } = learnedOf(deck, deck.type);
   const cardKey = `${deck.step}`;
@@ -82,7 +84,7 @@ export default function App() {
       <header>
         <h1>Hagelslag</h1>
         <p className="stats" aria-live="polite">
-          Round {deck.round} · {learned} / {size} learned{missed > 0 && ` · ${missed} missed`}
+          {left > 0 && `${left} left · `}{learned} / {size} learned{missed > 0 && ` · ${missed} missed`}
         </p>
       </header>
       <Account status={sync.status} ready={sync.ready} onSignIn={sync.signIn} onSignOut={sync.signOut} />
@@ -134,7 +136,7 @@ export default function App() {
                 <h2>No words match this filter</h2>
               ) : missed > 0 ? (
                 <>
-                  <h2>Round {deck.round} done</h2>
+                  <h2>Round done</h2>
                   <p>
                     {known} right, {missed} missed. Next round is just the {missed} missed {missed === 1 ? "word" : "words"}.
                   </p>
