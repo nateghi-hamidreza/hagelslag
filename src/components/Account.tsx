@@ -1,4 +1,4 @@
-import type { AccountStatus } from "../lib/useCloudSync";
+import type { AccountStatus } from "../lib/store";
 
 interface Props {
   status: AccountStatus;

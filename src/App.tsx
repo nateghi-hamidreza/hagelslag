@@ -6,7 +6,7 @@ import { FlashCard } from "./components/FlashCard";
 import type { Word } from "./data/words";
 import type { Direction } from "./lib/check";
 import type { Mode, TypeFilter } from "./lib/deck";
-import type { LoadCloud } from "./lib/useCloudSync";
+import type { LoadCloud } from "./lib/store";
 import { useProgress } from "./lib/useProgress";
 
 /** How long the fly-off animation runs before the next card shows (ms). */

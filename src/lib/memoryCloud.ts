@@ -1,4 +1,4 @@
-import type { AccountDeck, Change, Cloud } from "./sync";
+import type { AccountDeck, Change, Cloud } from "./cloud";
 
 /** Firestore returns map keys sorted, whatever order they were written in. */
 const stored = <T>(value: T): T =>
@@ -21,14 +21,16 @@ export function memoryCloud(saved: Record<string, AccountDeck> = {}) {
   let uid: string | null = null;
   let onUser: ((uid: string | null) => void) | null = null;
   let watcher: { uid: string; onDeck: (deck: AccountDeck | null, settled: boolean) => void; onError: (e: Error) => void } | null = null;
-  let pending: { uid: string; change: Change; done: () => void; refuse: (e: Error) => void }[] = [];
+  let pending: { uid: string; change: Change; shown: boolean; done: () => void; refuse: (e: Error) => void }[] = [];
+  /** Whether writes wait for `arrive` before they show up on this device. */
+  let slow = false;
   let signInError: { code: string } | null = null;
 
   /** Like Firestore, shows this device's own writes before the server has confirmed them. */
   const show = () => {
     if (!watcher) return;
     const mine = pending.filter((w) => w.uid === watcher!.uid);
-    const deck = mine.reduce<AccountDeck | null>((d, w) => apply(d, w.change), server.get(watcher.uid) ?? null);
+    const deck = mine.filter((w) => w.shown).reduce<AccountDeck | null>((d, w) => apply(d, w.change), server.get(watcher.uid) ?? null);
     watcher.onDeck(stored(deck), mine.length === 0);
   };
 
@@ -49,8 +51,8 @@ export function memoryCloud(saved: Record<string, AccountDeck> = {}) {
     },
     writeDeck: (id, change) =>
       new Promise((done, refuse) => {
-        pending.push({ uid: id, change: stored(change), done, refuse });
-        show();
+        pending.push({ uid: id, change: stored(change), shown: !slow, done, refuse });
+        if (!slow) show();
       }),
     async signIn() {
       if (signInError) throw signInError;
@@ -70,12 +72,17 @@ export function memoryCloud(saved: Record<string, AccountDeck> = {}) {
     cloud,
     /** Signs this user in or out, as if from the account itself. */
     user,
-    /** Delivers the account's deck for the first time, or again. */
-    arrive: show,
+    /** Delivers the account's deck for the first time, or again, with every write in it. */
+    arrive() {
+      for (const w of pending) w.shown = true;
+      show();
+    },
+    /** As in Firestore, a write takes a moment to show up on its own device: from now on, until `arrive`. */
+    showWritesLate() {
+      slow = true;
+    },
     /** Delivers the account's deck while it still holds writes from an earlier sync that the server hasn't confirmed. */
     arriveUnsettled: () => watcher?.onDeck(stored(server.get(watcher.uid) ?? null), false),
-    /** Delivers what the server had before this device's unconfirmed writes. */
-    arriveStale: () => watcher?.onDeck(stored(server.get(watcher.uid) ?? null), true),
     /** Another device saves this deck. */
     saveElsewhere(id: string, deck: AccountDeck) {
       server.set(id, stored(deck));
@@ -89,10 +96,11 @@ export function memoryCloud(saved: Record<string, AccountDeck> = {}) {
       write.done();
       await flush();
     },
-    /** The server refuses the oldest write. */
+    /** The server refuses the oldest write. As in Firestore, the write fails first, and then its change disappears. */
     async refuse() {
       pending.shift()!.refuse(new Error("refused"));
       await flush();
+      show();
     },
     /** Every sign-in fails like this, until called with null. */
     failSignIn(code: string | null) {

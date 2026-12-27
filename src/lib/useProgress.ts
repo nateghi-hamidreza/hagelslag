@@ -1,8 +1,8 @@
-import { useCallback, useReducer, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Word } from "../data/words";
 import type { Direction } from "./check";
 import { createDeck, type Mode, type Readout, type TypeFilter } from "./deck";
-import { useCloudSync, type AccountStatus, type LoadCloud } from "./useCloudSync";
+import { createStore, type AccountStatus, type LoadCloud, type Store } from "./store";
 
 export interface Settings {
   dir: Direction;
@@ -38,27 +38,34 @@ export interface Progress extends Omit<Readout, "word"> {
   setMode: (mode: Mode) => void;
 }
 
-/** The learner's progress through these words, saved to their account while signed in. */
+/** What the learner can do to the deck in this store. */
+const actionsOn = ({ dispatch }: Store) => ({
+  grade: (id: string, ok: boolean) => dispatch({ type: "grade", id, ok }),
+  undo: () => dispatch({ type: "undo" }),
+  nextRound: () => dispatch({ type: "nextRound" }),
+  startOver: () => dispatch({ type: "startOver" }),
+  reset: () => dispatch({ type: "reset" }),
+  setDir: (dir: Direction) => dispatch({ type: "setDir", dir }),
+  setType: (filter: TypeFilter) => dispatch({ type: "setType", filter }),
+  setMode: (mode: Mode) => dispatch({ type: "setMode", mode }),
+});
+
+/** The learner's progress through these words, saved to their account while signed in. Both arguments count only on the first render. */
 export function useProgress(words: Word[], loadCloud: LoadCloud): Progress {
   const [rules] = useState(() => createDeck(words));
-  const [deck, dispatch] = useReducer(rules.reducer, undefined, () => rules.fresh());
-  const account = useCloudSync(loadCloud, rules, deck, dispatch);
+  const [store] = useState(() => createStore(rules, loadCloud));
+  const { deck, status, ready } = useSyncExternalStore(store.subscribe, store.getState);
+  useEffect(() => store.start(), [store]);
+  const actions = useMemo(() => actionsOn(store), [store]);
   const { word, ...counts } = rules.read(deck);
 
   return {
     ...counts,
+    ...actions,
     card: word ? { key: String(deck.step), word } : null,
     settings: { dir: deck.dir, type: deck.type, mode: deck.mode },
-    account,
+    account: { status, ready, signIn: store.signIn, signOut: store.signOut },
     canUndo: Boolean(deck.history?.length),
-    canReset: account.status !== "loading" && account.status !== "restoring",
-    grade: useCallback((id, ok) => dispatch({ type: "grade", id, ok }), []),
-    undo: useCallback(() => dispatch({ type: "undo" }), []),
-    nextRound: useCallback(() => dispatch({ type: "nextRound" }), []),
-    startOver: useCallback(() => dispatch({ type: "startOver" }), []),
-    reset: useCallback(() => dispatch({ type: "reset" }), []),
-    setDir: useCallback((dir) => dispatch({ type: "setDir", dir }), []),
-    setType: useCallback((filter) => dispatch({ type: "setType", filter }), []),
-    setMode: useCallback((mode) => dispatch({ type: "setMode", mode }), []),
+    canReset: status !== "loading" && status !== "restoring",
   };
 }

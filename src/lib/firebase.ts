@@ -3,7 +3,7 @@ import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, s
 import {
   arrayRemove, arrayUnion, connectFirestoreEmulator, doc, getFirestore, onSnapshot, waitForPendingWrites, writeBatch,
 } from "firebase/firestore";
-import type { Change, AccountDeck } from "./sync";
+import type { Change, AccountDeck } from "./cloud";
 
 const env = import.meta.env;
 

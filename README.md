@@ -43,7 +43,8 @@ To develop without a project, run `npx firebase-tools emulators:start --project 
 - `src/lib/check.ts`: answer checking.
 - `src/lib/deck.ts`: the round rules: which words a round holds, and what grading, switching filter and starting over do.
 - `src/lib/useProgress.ts`: the one hook the screen uses: what to show, and what the learner can do.
-- `src/lib/sync.ts`: keeping this device's deck in step with the account's: when to send, wait and merge. `useCloudSync.ts` connects it to
-  React, `firebase.ts` holds the SDK calls.
+- `src/lib/store.ts`: holds the deck on screen. Signed in, that is the account's deck as Firestore shows it, which already includes this page's
+  unsaved writes; an action only writes what it changes.
+- `src/lib/cloud.ts`: what an account's deck holds and how it is read and written. `firebase.ts` does that with the SDK, `memoryCloud.ts` in the tests.
 - `firestore.rules`: lets each user reach only their own deck.
 - `src/components/`: `Account` (sign-in), `FlashCard` (swipe and flip), `AnswerForm`, `Segmented` controls.

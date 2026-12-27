@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { Word } from "./data/words";
 import { memoryCloud } from "./lib/memoryCloud";
-import type { AccountDeck } from "./lib/sync";
+import type { AccountDeck } from "./lib/cloud";
 
 const word = (t: Word["t"], nl: string, en: string): Word => ({ id: nl, t, topic: "", nl, en });
 const NOUNS = [word("n", "de fiets", "bicycle"), word("n", "het raam", "window"), word("n", "de trein", "train")];

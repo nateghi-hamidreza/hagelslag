@@ -49,9 +49,7 @@ export type DeckAction =
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
   /** Switch filter: resume its parked round, or start round 1 if it has none. */
-  | { type: "setType"; filter: TypeFilter }
-  /** Swap in a deck merged with the one saved in the cloud. */
-  | { type: "load"; deck: DeckState };
+  | { type: "setType"; filter: TypeFilter };
 
 /** The part of a deck that says where you are: everything saved to the account except the learned words. */
 export type Position = Omit<DeckState, "learned" | "step" | "seed" | "history">;
@@ -182,8 +180,6 @@ export function createDeck(words: Word[]) {
         return { ...s, dir: a.dir };
       case "setMode":
         return { ...s, mode: a.mode };
-      case "load":
-        return a.deck;
     }
   }
 
