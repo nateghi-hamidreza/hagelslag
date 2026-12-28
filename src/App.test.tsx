@@ -183,13 +183,13 @@ describe("undo", () => {
     await right();
     const second = onScreen();
     await wrong();
-    press("Undo last card");
+    press("Undo");
     expect(onScreen()).toBe(second);
     expect(stats()).toBe("4 left · 1 / 5 learned");
     key("z", { ctrlKey: true });
     expect(onScreen()).toBe(first);
     expect(stats()).toBe("5 left · 0 / 5 learned");
-    expect(button("Undo last card").disabled).toBe(true);
+    expect(button("Undo").disabled).toBe(true);
   });
 
   it("brings a word back face up and at rest", async () => {
@@ -197,7 +197,7 @@ describe("undo", () => {
     const first = onScreen();
     press("Flip");
     await right();
-    press("Undo last card");
+    press("Undo");
     expect(onScreen()).toBe(first);
     expect(flipped()).toBe(false);
     expect(flying()).toBe(false);
@@ -207,7 +207,7 @@ describe("undo", () => {
     open();
     await right();
     press("← Again");
-    press("Undo last card");
+    press("Undo");
     await wait(FLY_OFF);
     expect(stats()).toBe("3 left · 1 / 5 learned · 1 missed");
   });
@@ -492,10 +492,10 @@ describe("word changes", () => {
   });
 
   describe("editing", () => {
-    it("is offered on the card once it is flipped, and keeps the card and its progress", async () => {
+    it("is offered before the card is flipped, and keeps the card and its progress", async () => {
       const page = await signedIn();
       const w = onScreen()!;
-      expect(has("Edit")).toBe(false);
+      expect(has("Edit")).toBe(true);
       press("Flip");
       press("Edit");
       fill({ en: "something else, more" });
@@ -507,12 +507,10 @@ describe("word changes", () => {
       expect(stats()).toBe("5 left · 0 / 5 learned");
     });
 
-    it("is offered in Type mode only after checking, and the answer is judged by the edited word", async () => {
+    it("is offered in Type mode before checking, and the answer is judged by the edited word", async () => {
       await signedIn();
       press("Type");
-      key(" ");
-      expect(flipped()).toBe(true);
-      expect(has("Edit")).toBe(false);
+      expect(has("Edit")).toBe(true);
       const w = onScreen()!;
       fireEvent.change(screen.getByRole("textbox"), { target: { value: `${w.nl}x` } });
       press("Check");

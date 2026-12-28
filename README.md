@@ -8,10 +8,10 @@ Flashcards for learning Dutch words. React + TypeScript + Vite.
   answer, with its article (or "to"), capitals and accents. Text in brackets is optional.
 - A word can have a context that tells which sense of the English is meant, shown below the English word. It is optional when you add or edit a word.
 - A word can have an example sentence with its English translation, shown on the back of the card. Both are optional when you add or edit a word.
-- Undo last card (or Ctrl/Cmd+Z) takes back a grade, card by card to the start of the round.
+- Undo (or Ctrl/Cmd+Z) takes back a grade, card by card to the start of the round.
 - Reset progress forgets every learned word, under every filter, after asking you to confirm. Added, edited and deleted words stay as they are.
 - Word list shows and searches every word. Signed in, you can add words there, and edit or delete any word, for yourself only.
-  Edit is also on the card once its answer is showing. Built-in words you edited or deleted can be restored.
+  Edit is also below the card while you practise; it opens the whole word, so it shows the answer too. Built-in words you edited or deleted can be restored.
 
 ## Run
 

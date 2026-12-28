@@ -59,9 +59,8 @@ export default function App({ words: builtIn, loadCloud }: Props) {
     ? checkAnswer(checked, card.word, settings.dir, sameMeaning(card.word, words))
     : null;
   const canPass = settings.mode === "swipe" || (result?.ok ?? false);
-  const answerShown = settings.mode === "swipe" ? flipped : result !== null;
 
-  /** True while a card flies off: until it is graded, nothing else can be graded, undone or reset. */
+  /** True while a card flies off: until it is graded, nothing else can be graded, edited, undone or reset. */
   const exiting = useRef(false);
 
   const grade = useCallback((ok: boolean) => {
@@ -77,6 +76,10 @@ export default function App({ words: builtIn, loadCloud }: Props) {
   const undo = useCallback(() => {
     if (!exiting.current) undoGrade();
   }, [undoGrade]);
+
+  const editCard = () => {
+    if (card && !exiting.current) setForm({ word: card.word });
+  };
 
   const reset = () => {
     if (exiting.current) return;
@@ -187,9 +190,6 @@ export default function App({ words: builtIn, loadCloud }: Props) {
                     onFlip={toggleFlip}
                     onSwipe={grade}
                   />
-                  {changes && answerShown && exit?.key !== card.key && (
-                    <button className="edit" onClick={() => setForm({ word: card.word })}>Edit</button>
-                  )}
                 </>
               ) : (
                 <div className="card done">
@@ -254,7 +254,8 @@ export default function App({ words: builtIn, loadCloud }: Props) {
             )}
 
             <div className="extras">
-              <button disabled={!canUndo} onClick={undo}>Undo last card</button>
+              {card && changes && <button onClick={editCard}>Edit</button>}
+              <button disabled={!canUndo} onClick={undo}>Undo</button>
               <button disabled={!canReset} onClick={reset}>Reset progress</button>
               <button onClick={() => { setQuery(""); setListOpen(true); }}>Word list</button>
             </div>
