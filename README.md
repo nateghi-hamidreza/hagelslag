@@ -6,6 +6,7 @@ Flashcards for learning Dutch words. React + TypeScript + Vite.
 - English → Dutch or Dutch → English; all words, or only the nouns, the verbs or the other words.
 - Type mode: type the answer and it gets checked. A word is learned only if you write it exactly like the
   answer, with its article (or "to"), capitals and accents. Text in brackets is optional.
+- A word can have a context that tells which sense of the English is meant, shown below the English word. It is optional when you add or edit a word.
 - A word can have an example sentence with its English translation, shown on the back of the card. Both are optional when you add or edit a word.
 - Undo last card (or Ctrl/Cmd+Z) takes back a grade, card by card to the start of the round.
 - Reset progress forgets every learned word, under every filter, after asking you to confirm. Added, edited and deleted words stay as they are.

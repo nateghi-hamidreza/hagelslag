@@ -263,10 +263,10 @@ export function createRules(builtIn: Word[]) {
       case "setType":
         return action.filter === settings.type ? null : setting({ type: action.filter });
       case "saveWord": {
-        const { t, nl, en, ex = "", exEn = "" } = action.entry;
+        const { t, nl, en, ctx = "", ex = "", exEn = "" } = action.entry;
         const now = wordsIn(deck).words.find((w) => w.id === action.id);
-        if (now && now.t === t && now.nl === nl && now.en === en && (now.ex ?? "") === ex && (now.exEn ?? "") === exEn) return null;
-        return { patch: { words: { [action.id]: { t, nl, en, ex, exEn } } }, history };
+        if (now && now.t === t && now.nl === nl && now.en === en && (now.ctx ?? "") === ctx && (now.ex ?? "") === ex && (now.exEn ?? "") === exEn) return null;
+        return { patch: { words: { [action.id]: { t, nl, en, ctx, ex, exEn } } }, history };
       }
       case "deleteWord": {
         const { id } = action;

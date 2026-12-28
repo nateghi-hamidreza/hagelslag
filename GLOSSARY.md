@@ -12,6 +12,10 @@ _Avoid_: Deck type, category
 Every word that is neither a noun nor a verb, including short phrases such as "tot ziens".
 _Avoid_: Adjective, adverb, phrase (as separate kinds)
 
+**Context**:
+A few words that tell which sense of the English is meant, shown below it on the card. Not part of the answer. A word may have none.
+_Avoid_: Hint, note
+
 **Example sentence**:
 A Dutch sentence that uses the word, with its English translation, shown with the answer. A word may have none.
 _Avoid_: Sample, usage

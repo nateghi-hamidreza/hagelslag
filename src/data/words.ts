@@ -14,6 +14,8 @@ export interface Word {
   nl: string;
   /** English. Several accepted forms are separated by "|"; the first is the one shown. Text in (brackets) is a hint, not required. */
   en: string;
+  /** Tells which sense of the English is meant. Empty or absent if there is none. */
+  ctx?: string;
   /** An example sentence in Dutch. Empty or absent if there is none. */
   ex?: string;
   /** The English translation of the example sentence. */

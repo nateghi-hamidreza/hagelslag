@@ -73,20 +73,22 @@ export function WordForm({ word, origin, kind, changes, onClose }: Props) {
   return (
     <form className="word-form" autoComplete="off" onSubmit={save}>
       <h2>{word ? "Edit word" : "Add word"}</h2>
-      <Segmented<Draft["t"]>
-        label="Kind"
-        value={draft.t}
-        options={KINDS}
-        onChange={(t) => change({ t })}
-      />
-      {draft.t === "n" && (
-        <Segmented<Draft["article"]>
-          label="Article"
-          value={draft.article}
-          options={[{ value: "de", label: "de" }, { value: "het", label: "het" }]}
-          onChange={(article) => change({ article })}
+      <div className="kinds">
+        <Segmented<Draft["t"]>
+          label="Kind"
+          value={draft.t}
+          options={KINDS}
+          onChange={(t) => change({ t })}
         />
-      )}
+        {draft.t === "n" && (
+          <Segmented<Draft["article"]>
+            label="Article"
+            value={draft.article}
+            options={[{ value: "de", label: "de" }, { value: "het", label: "het" }]}
+            onChange={(article) => change({ article })}
+          />
+        )}
+      </div>
       <label htmlFor="word-nl">Dutch</label>
       <input
         id="word-nl"
@@ -106,6 +108,13 @@ export function WordForm({ word, origin, kind, changes, onClose }: Props) {
         autoCapitalize="off"
         value={draft.en}
         onChange={(e) => change({ en: e.target.value })}
+      />
+      <label htmlFor="word-ctx">Context of the English (optional)</label>
+      <input
+        id="word-ctx"
+        type="text"
+        value={draft.ctx}
+        onChange={(e) => change({ ctx: e.target.value })}
       />
       <label htmlFor="word-ex">Example sentence (optional)</label>
       <input

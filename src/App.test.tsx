@@ -404,8 +404,8 @@ describe("word changes", () => {
       press("Save");
       await page.confirmAll();
       expect(Object.values(page.entries())).toEqual(expect.arrayContaining([
-        { t: "n", nl: "de kaas", en: "cheese|a slice (thin (or not), cold)", ex: "", exEn: "" },
-        { t: "o", nl: "tot ziens", en: "goodbye", ex: "", exEn: "" },
+        { t: "n", nl: "de kaas", en: "cheese|a slice (thin (or not), cold)", ctx: "", ex: "", exEn: "" },
+        { t: "o", nl: "tot ziens", en: "goodbye", ctx: "", ex: "", exEn: "" },
       ]));
       expect(stats()).toBe("7 left · 0 / 7 learned");
       press("Cancel");
@@ -485,7 +485,7 @@ describe("word changes", () => {
       press("Add word");
       fill({ nl: "mooi", en: "beautiful" });
       press("Save");
-      expect(Object.values(page.memory.unconfirmed().at(-1)!.words!)).toEqual([{ t: "o", nl: "mooi", en: "beautiful", ex: "", exEn: "" }]);
+      expect(Object.values(page.memory.unconfirmed().at(-1)!.words!)).toEqual([{ t: "o", nl: "mooi", en: "beautiful", ctx: "", ex: "", exEn: "" }]);
       press("Cancel");
       expect(card()!.textContent).toContain("mooi");
     });
@@ -503,7 +503,7 @@ describe("word changes", () => {
       expect(flipped()).toBe(true);
       expect(card()!.textContent).toContain("something else");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ [w.id]: { t: w.t, nl: w.nl, en: "something else|more", ex: "", exEn: "" } });
+      expect(page.entries()).toEqual({ [w.id]: { t: w.t, nl: w.nl, en: "something else|more", ctx: "", ex: "", exEn: "" } });
       expect(stats()).toBe("5 left · 0 / 5 learned");
     });
 
@@ -568,7 +568,7 @@ describe("word changes", () => {
       fill({ kind: "Other", nl: "Mooi" });
       press("Save");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ x1: { t: "o", nl: "Mooi", en: "beautiful|pretty", ex: "", exEn: "" } });
+      expect(page.entries()).toEqual({ x1: { t: "o", nl: "Mooi", en: "beautiful|pretty", ctx: "", ex: "", exEn: "" } });
     });
 
     it("compares a typed answer with added words", async () => {
@@ -601,7 +601,7 @@ describe("word changes", () => {
       expect(screen.getByLabelText<HTMLInputElement>(EX).value).toBe("");
       await page.confirmAll();
       expect(Object.values(page.entries())).toEqual([
-        { t: "o", nl: "mooi", en: "beautiful", ex: "Wat een mooie dag!", exEn: "What a beautiful day!" },
+        { t: "o", nl: "mooi", en: "beautiful", ctx: "", ex: "Wat een mooie dag!", exEn: "What a beautiful day!" },
       ]);
       press("Cancel");
       for (const direction of ["EN → NL", "NL → EN"]) {
@@ -619,7 +619,7 @@ describe("word changes", () => {
         type(EX_EN, exEn);
         press("Save");
         await page.confirmAll();
-        expect(page.entries()).toEqual({ x1: { t: "o", nl: "mooi", en: "beautiful|pretty", ex, exEn } });
+        expect(page.entries()).toEqual({ x1: { t: "o", nl: "mooi", en: "beautiful|pretty", ctx: "", ex, exEn } });
       };
       openList();
       await edit("Mooi zo!", "");
@@ -632,6 +632,47 @@ describe("word changes", () => {
       press("Other");
       expect(card()!.querySelector(".example")).toBeNull();
     });
+  });
+
+  describe("context", () => {
+    const CONTEXT = /^Context/;
+    const context = (side: "front" | "back") => card()!.querySelector(`.${side} .context`)?.textContent;
+
+    it("is saved with a new word and shown below the English only", async () => {
+      const page = await signedIn();
+      press("Other");
+      press("Add word");
+      fill({ nl: "licht", en: "light, bright" });
+      type(CONTEXT, " not  heavy ");
+      press("Save");
+      expect(screen.getByLabelText<HTMLInputElement>(CONTEXT).value).toBe("");
+      await page.confirmAll();
+      expect(Object.values(page.entries())).toEqual([{ t: "o", nl: "licht", en: "light|bright", ctx: "not heavy", ex: "", exEn: "" }]);
+      press("Cancel");
+      press("EN → NL");
+      expect([context("front"), context("back")]).toEqual(["not heavy", undefined]);
+      press("NL → EN");
+      expect([context("front"), context("back")]).toEqual([undefined, "not heavy"]);
+    });
+
+    it("can be added to a built-in word and cleared", async () => {
+      const page = await signedIn();
+      openList();
+      for (const ctx of ["on rails", ""]) {
+        press("Edit de trein");
+        type(CONTEXT, ctx);
+        press("Save");
+        await page.confirmAll();
+        expect(page.entries()).toEqual({ "de trein": { t: "n", nl: "de trein", en: "train", ctx, ex: "", exEn: "" } });
+      }
+    });
+  });
+
+  it("doesn't ask de or het on the card of a noun", () => {
+    open();
+    press("Nouns");
+    press("EN → NL");
+    expect(card()!.textContent).not.toContain("de or het");
   });
 
   describe("deleting and restoring", () => {
@@ -766,7 +807,7 @@ describe("word changes", () => {
       await elsewhere("deleted");
       press("Save");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ "de fiets": { t: "n", nl: "de fiets", en: "bike", ex: "", exEn: "" } });
+      expect(page.entries()).toEqual({ "de fiets": { t: "n", nl: "de fiets", en: "bike", ctx: "", ex: "", exEn: "" } });
       await elsewhere({ t: "o", nl: "fiets", en: "cycle" });
       expect(rows()).toContain("fiets");
       expect(rows()).not.toContain("de fiets");

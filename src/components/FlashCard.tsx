@@ -20,17 +20,10 @@ const SWIPE_AT = 100;
 const TAP_UNDER = 6;
 
 function faces(w: Word, dir: Direction) {
-  const en = forms(w.en);
-  const nl = forms(w.nl);
-  return dir === "en-nl"
-    ? {
-        front: { tag: `${KIND_NAMES[w.t]} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : w.t === "n" ? "de or het?" : "" },
-        back: { tag: `${KIND_NAMES[w.t]} · Dutch`, word: nl[0], hint: "" },
-      }
-    : {
-        front: { tag: `${KIND_NAMES[w.t]} · Dutch`, word: nl[0], hint: "" },
-        back: { tag: `${KIND_NAMES[w.t]} · English`, word: en[0], hint: en.length > 1 ? `also: ${en.slice(1).join(", ")}` : "" },
-      };
+  const [first, ...others] = forms(w.en);
+  const en = { tag: `${KIND_NAMES[w.t]} · English`, word: first, context: w.ctx, hint: others.length ? `also: ${others.join(", ")}` : "" };
+  const nl = { tag: `${KIND_NAMES[w.t]} · Dutch`, word: forms(w.nl)[0], context: "", hint: "" };
+  return dir === "en-nl" ? { front: en, back: nl } : { front: nl, back: en };
 }
 
 export function FlashCard({ word, dir, flipped, exit, onFlip, onSwipe }: Props) {
@@ -82,6 +75,7 @@ export function FlashCard({ word, dir, flipped, exit, onFlip, onSwipe }: Props) 
           <div key={side} className={`face ${side}`}>
             <span className="tag">{f[side].tag}</span>
             <p className="word">{f[side].word}</p>
+            {f[side].context && <span className="context">{f[side].context}</span>}
             {f[side].hint && <span className="hint">{f[side].hint}</span>}
             {side === "back" && word.ex && (
               <div className="example">

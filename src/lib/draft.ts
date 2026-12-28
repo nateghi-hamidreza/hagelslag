@@ -9,6 +9,8 @@ export interface Draft {
   nl: string;
   /** The meanings as the learner types them, separated by commas. */
   en: string;
+  /** Which sense of the English is meant, optional. */
+  ctx: string;
   /** The example sentence and its translation, both optional. */
   ex: string;
   exEn: string;
@@ -24,9 +26,9 @@ export const meanings = ({ en }: Word) => forms(en).join(", ");
 
 /** The form's content for a word, or for a new one of this kind. */
 export function draftOf(word: Word | null, kind: Draft["t"]): Draft {
-  if (!word) return { t: kind, article: "", nl: "", en: "", ex: "", exEn: "" };
+  if (!word) return { t: kind, article: "", nl: "", en: "", ctx: "", ex: "", exEn: "" };
   const article = word.t === "n" && /^het\s/i.test(word.nl) ? "het" : word.t === "n" ? "de" : "";
-  return { t: word.t, article, nl: withoutArticle(word), en: meanings(word), ex: word.ex ?? "", exEn: word.exEn ?? "" };
+  return { t: word.t, article, nl: withoutArticle(word), en: meanings(word), ctx: word.ctx ?? "", ex: word.ex ?? "", exEn: word.exEn ?? "" };
 }
 
 const trimSpaces = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -35,9 +37,10 @@ const trimSpaces = (s: string) => s.replace(/\s+/g, " ").trim();
 const splitMeanings = (en: string) => (en.replaceAll("|", ",").match(/(?:\((?:[^()]|\([^()]*\))*\)|[^,])+/g) ?? []).map(trimSpaces).filter(Boolean);
 
 /** The word to save, or what the learner still has to do before it can be. */
-export function readDraft({ t, article, nl: typed, en: typedEn, ex: typedEx, exEn: typedExEn }: Draft): { entry: WordContent } | { problems: string[] } {
+export function readDraft({ t, article, nl: typed, en: typedEn, ctx: typedCtx, ex: typedEx, exEn: typedExEn }: Draft): { entry: WordContent } | { problems: string[] } {
   const nl = trimSpaces(typed.replaceAll("|", " "));
   const en = splitMeanings(typedEn);
+  const ctx = trimSpaces(typedCtx);
   const ex = trimSpaces(typedEx);
   const exEn = trimSpaces(typedExEn);
   const problems: string[] = [];
@@ -48,5 +51,5 @@ export function readDraft({ t, article, nl: typed, en: typedEn, ex: typedEx, exE
   if (!en.some(answerPart)) problems.push("Fill in at least one English meaning, outside brackets.");
   if (exEn && !ex) problems.push("Fill in the example sentence, or clear its translation.");
   if (!t || problems.length) return { problems };
-  return { entry: { t, nl: t === "n" ? `${article} ${nl}` : nl, en: en.join("|"), ex, exEn } };
+  return { entry: { t, nl: t === "n" ? `${article} ${nl}` : nl, en: en.join("|"), ctx, ex, exEn } };
 }
