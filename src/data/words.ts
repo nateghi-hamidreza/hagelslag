@@ -14,13 +14,17 @@ export interface Word {
   nl: string;
   /** English. Several accepted forms are separated by "|"; the first is the one shown. Text in (brackets) is a hint, not required. */
   en: string;
+  /** An example sentence in Dutch. Empty or absent if there is none. */
+  ex?: string;
+  /** The English translation of the example sentence. */
+  exEn?: string;
 }
 
 /** What a word says, without its id. */
 export type WordContent = Omit<Word, "id">;
 
-const n = (id: string, nl: string, en: string): Word => ({ id, t: "n", nl, en });
-const v = (id: string, nl: string, en: string): Word => ({ id, t: "v", nl, en });
+const n = (id: string, nl: string, en: string, ex = "", exEn = ""): Word => ({ id, t: "n", nl, en, ex, exEn });
+const v = (id: string, nl: string, en: string, ex = "", exEn = ""): Word => ({ id, t: "v", nl, en, ex, exEn });
 
 export const WORDS: Word[] = [
 
@@ -390,7 +394,7 @@ export const WORDS: Word[] = [
   n("kassa", "de kassa", "checkout"),
   n("prijs", "de prijs", "price"),
   n("korting", "de korting", "discount"),
-  n("aanbieding", "de aanbieding", "special offer"),
+  n("aanbieding", "de aanbieding", "special offer", "De appels zijn in de aanbieding.", "The apples are on sale."),
   n("geld", "het geld", "money"),
   n("portemonnee", "de portemonnee", "wallet"),
   n("bankpas", "de bankpas", "bank card"),

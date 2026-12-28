@@ -107,6 +107,23 @@ export function WordForm({ word, origin, kind, changes, onClose }: Props) {
         value={draft.en}
         onChange={(e) => change({ en: e.target.value })}
       />
+      <label htmlFor="word-ex">Example sentence (optional)</label>
+      <input
+        id="word-ex"
+        type="text"
+        lang="nl"
+        autoCorrect="off"
+        spellCheck={false}
+        value={draft.ex}
+        onChange={(e) => change({ ex: e.target.value })}
+      />
+      <label htmlFor="word-ex-en">Translation of the sentence (optional)</label>
+      <input
+        id="word-ex-en"
+        type="text"
+        value={draft.exEn}
+        onChange={(e) => change({ exEn: e.target.value })}
+      />
       {notice && "problem" in notice && <p className="problem" role="alert">{notice.problem}</p>}
       {clash && (
         <div className="problem" role="alert">

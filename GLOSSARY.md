@@ -12,6 +12,10 @@ _Avoid_: Deck type, category
 Every word that is neither a noun nor a verb, including short phrases such as "tot ziens".
 _Avoid_: Adjective, adverb, phrase (as separate kinds)
 
+**Example sentence**:
+A Dutch sentence that uses the word, with its English translation, shown with the answer. A word may have none.
+_Avoid_: Sample, usage
+
 **Built-in word**:
 A word that comes with the app, the same for every learner until they edit it for themselves.
 _Avoid_: Default word, standard word

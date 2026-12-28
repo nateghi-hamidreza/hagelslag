@@ -404,8 +404,8 @@ describe("word changes", () => {
       press("Save");
       await page.confirmAll();
       expect(Object.values(page.entries())).toEqual(expect.arrayContaining([
-        { t: "n", nl: "de kaas", en: "cheese|a slice (thin (or not), cold)" },
-        { t: "o", nl: "tot ziens", en: "goodbye" },
+        { t: "n", nl: "de kaas", en: "cheese|a slice (thin (or not), cold)", ex: "", exEn: "" },
+        { t: "o", nl: "tot ziens", en: "goodbye", ex: "", exEn: "" },
       ]));
       expect(stats()).toBe("7 left · 0 / 7 learned");
       press("Cancel");
@@ -485,7 +485,7 @@ describe("word changes", () => {
       press("Add word");
       fill({ nl: "mooi", en: "beautiful" });
       press("Save");
-      expect(Object.values(page.memory.unconfirmed().at(-1)!.words!)).toEqual([{ t: "o", nl: "mooi", en: "beautiful" }]);
+      expect(Object.values(page.memory.unconfirmed().at(-1)!.words!)).toEqual([{ t: "o", nl: "mooi", en: "beautiful", ex: "", exEn: "" }]);
       press("Cancel");
       expect(card()!.textContent).toContain("mooi");
     });
@@ -503,7 +503,7 @@ describe("word changes", () => {
       expect(flipped()).toBe(true);
       expect(card()!.textContent).toContain("something else");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ [w.id]: { t: w.t, nl: w.nl, en: "something else|more" } });
+      expect(page.entries()).toEqual({ [w.id]: { t: w.t, nl: w.nl, en: "something else|more", ex: "", exEn: "" } });
       expect(stats()).toBe("5 left · 0 / 5 learned");
     });
 
@@ -568,7 +568,7 @@ describe("word changes", () => {
       fill({ kind: "Other", nl: "Mooi" });
       press("Save");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ x1: { t: "o", nl: "Mooi", en: "beautiful|pretty" } });
+      expect(page.entries()).toEqual({ x1: { t: "o", nl: "Mooi", en: "beautiful|pretty", ex: "", exEn: "" } });
     });
 
     it("compares a typed answer with added words", async () => {
@@ -581,6 +581,56 @@ describe("word changes", () => {
       fireEvent.change(screen.getByRole("textbox"), { target: { value: other } });
       press("Check");
       expect(screen.getByRole("status").textContent).toContain("Same meaning");
+    });
+  });
+
+  describe("example sentences", () => {
+    const EX = /^Example sentence/;
+    const EX_EN = /^Translation of the sentence/;
+
+    it("are saved with a new word and shown on the back of its card only", async () => {
+      const page = await signedIn();
+      press("Other");
+      press("Add word");
+      fill({ nl: "mooi", en: "beautiful" });
+      type(EX_EN, "What a beautiful day!");
+      press("Save");
+      expect(alert()).toMatch(/example sentence/i);
+      type(EX, " Wat een  mooie dag! ");
+      press("Save");
+      expect(screen.getByLabelText<HTMLInputElement>(EX).value).toBe("");
+      await page.confirmAll();
+      expect(Object.values(page.entries())).toEqual([
+        { t: "o", nl: "mooi", en: "beautiful", ex: "Wat een mooie dag!", exEn: "What a beautiful day!" },
+      ]);
+      press("Cancel");
+      for (const direction of ["EN → NL", "NL → EN"]) {
+        press(direction);
+        expect(card()!.querySelector(".back")!.textContent).toContain("Wat een mooie dag!What a beautiful day!");
+        expect(card()!.querySelector(".front")!.textContent).not.toContain("dag");
+      }
+    });
+
+    it("can be added to a word saved without one, changed and cleared", async () => {
+      const page = await signedIn({ x1: MOOI });
+      const edit = async (ex: string, exEn: string) => {
+        press("Edit mooi");
+        type(EX, ex);
+        type(EX_EN, exEn);
+        press("Save");
+        await page.confirmAll();
+        expect(page.entries()).toEqual({ x1: { t: "o", nl: "mooi", en: "beautiful|pretty", ex, exEn } });
+      };
+      openList();
+      await edit("Mooi zo!", "");
+      await edit("Mooi zo!", "Well done!");
+      press("Edit mooi");
+      expect(screen.getByLabelText<HTMLInputElement>(EX_EN).value).toBe("Well done!");
+      press("Cancel");
+      await edit("", "");
+      back();
+      press("Other");
+      expect(card()!.querySelector(".example")).toBeNull();
     });
   });
 
@@ -716,7 +766,7 @@ describe("word changes", () => {
       await elsewhere("deleted");
       press("Save");
       await page.confirmAll();
-      expect(page.entries()).toEqual({ "de fiets": { t: "n", nl: "de fiets", en: "bike" } });
+      expect(page.entries()).toEqual({ "de fiets": { t: "n", nl: "de fiets", en: "bike", ex: "", exEn: "" } });
       await elsewhere({ t: "o", nl: "fiets", en: "cycle" });
       expect(rows()).toContain("fiets");
       expect(rows()).not.toContain("de fiets");

@@ -50,7 +50,7 @@ export interface Patch {
   settings?: Partial<Settings>;
   rounds?: Deck["rounds"];
   marks?: Record<string, { [field in keyof Mark]: number | null } | null>;
-  /** An entry replaces the whole one before it: every word has the same fields, and "deleted" is no map. */
+  /** An entry replaces the whole one before it: every word is written with the same fields, also the empty ones, and "deleted" is no map. */
   words?: Record<string, WordEntry | null>;
 }
 
@@ -263,10 +263,10 @@ export function createRules(builtIn: Word[]) {
       case "setType":
         return action.filter === settings.type ? null : setting({ type: action.filter });
       case "saveWord": {
-        const { t, nl, en } = action.entry;
+        const { t, nl, en, ex = "", exEn = "" } = action.entry;
         const now = wordsIn(deck).words.find((w) => w.id === action.id);
-        if (now && now.t === t && now.nl === nl && now.en === en) return null;
-        return { patch: { words: { [action.id]: { t, nl, en } } }, history };
+        if (now && now.t === t && now.nl === nl && now.en === en && (now.ex ?? "") === ex && (now.exEn ?? "") === exEn) return null;
+        return { patch: { words: { [action.id]: { t, nl, en, ex, exEn } } }, history };
       }
       case "deleteWord": {
         const { id } = action;

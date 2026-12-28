@@ -83,6 +83,12 @@ export function FlashCard({ word, dir, flipped, exit, onFlip, onSwipe }: Props) 
             <span className="tag">{f[side].tag}</span>
             <p className="word">{f[side].word}</p>
             {f[side].hint && <span className="hint">{f[side].hint}</span>}
+            {side === "back" && word.ex && (
+              <div className="example">
+                <p lang="nl">{word.ex}</p>
+                {word.exEn && <p className="en">{word.exEn}</p>}
+              </div>
+            )}
           </div>
         ))}
       </div>

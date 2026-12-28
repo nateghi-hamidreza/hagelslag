@@ -50,6 +50,9 @@ main>*{flex-shrink:0}
 .tag{position:absolute;top:18px;left:20px;font:600 13px Inter,sans-serif;color:var(--muted)}
 .word{font:700 clamp(32px,9vw,48px)/1.1 Archivo,sans-serif;margin:0;overflow-wrap:anywhere}
 .hint{margin-top:14px;color:var(--muted);font-size:15px}
+.example{margin-top:18px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.example p{margin:0}
+.example .en{margin-top:4px;color:var(--muted);font-size:15px}
 .stage .edit{position:absolute;right:16px;bottom:16px;z-index:3;font-size:14px;min-height:40px;background:var(--line);color:var(--card-ink)}
 .stage .edit:focus-visible{outline-color:var(--orange)}
 .stamp{position:absolute;top:28px;font:800 22px Archivo,sans-serif;padding:4px 12px;border:3px solid;border-radius:10px;pointer-events:none;z-index:2}
@@ -123,6 +126,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   button,#guess{min-height:44px}
   .word{font-size:clamp(28px,8vw,38px)}
   .hint{margin-top:6px}
+  .example{margin-top:8px;font-size:15px}
+  .example .en{margin-top:2px;font-size:14px}
   .done{gap:8px;padding:16px}
   .done h2{font-size:26px}
   .tip{display:none}
