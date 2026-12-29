@@ -36,7 +36,7 @@ export interface Deck {
   /** Sets the order of the cards, so that learners don't all get the same one. */
   seed: number;
   settings: Settings;
-  /** When each filter's round started. A filter that isn't here started at 0. */
+  /** When a round was last started under each filter. One started under All counts for every word. A filter that isn't here started none. */
   rounds: Partial<Record<TypeFilter, number>>;
   /** By word id. */
   marks: Record<string, Mark>;
@@ -81,7 +81,7 @@ export type DeckAction =
   | { type: "reset" }
   /** Forget this filter's words and begin its round again. Under All, the same as reset. */
   | { type: "startOver" }
-  /** Start a round with every word of this filter that isn't learned yet. */
+  /** Start a round with every word of this filter that isn't learned yet. They come back under All too, or, from All, under every filter. */
   | { type: "nextRound" }
   | { type: "setDir"; dir: Direction }
   | { type: "setMode"; mode: Mode }
@@ -135,7 +135,12 @@ function nextNumber({ rounds, marks }: Deck): number {
   return highest + 1;
 }
 
-const startOf = ({ rounds, settings }: Deck) => rounds[settings.type] ?? 0;
+/** When the current round of this kind of word started: under its own filter or under All, whichever came last. */
+const startOf = ({ rounds }: Deck, type: WordType) => Math.max(rounds.all ?? 0, rounds[type] ?? 0);
+
+/** Whether no other round has started for any word of the filter. */
+const sameStart = (a: Deck, b: Deck, filter: TypeFilter) =>
+  (filter === "all" ? (["n", "v", "o"] as const) : [filter]).every((type) => startOf(a, type) === startOf(b, type));
 
 const isLearned = (deck: Deck, id: string) => deck.marks[id]?.learned !== undefined;
 
@@ -188,7 +193,6 @@ export function createRules(builtIn: Word[]) {
     ({ seed, settings: { dir: "en-nl", type: "all", mode: "swipe" }, rounds: {}, marks: {}, words: {} });
 
   function read(deck: Deck): Readout {
-    const start = startOf(deck);
     const ofFilter = wordsFor(deck);
     let [left, right, missed, learned] = [0, 0, 0, 0];
     let everMissed = false;
@@ -196,6 +200,7 @@ export function createRules(builtIn: Word[]) {
     let word: Word | undefined;
     let first = Infinity;
     for (const w of ofFilter) {
+      const start = startOf(deck, w.t);
       const mark = deck.marks[w.id] ?? {};
       if (mark.missed !== undefined) everMissed = true;
       if (mark.learned !== undefined) {
@@ -287,7 +292,7 @@ export function createRules(builtIn: Word[]) {
   function show(page: Page, deck: Deck, history = page.history): Page {
     const before = page.deck;
     const sameRound =
-      deck.seed === before.seed && deck.settings.type === before.settings.type && startOf(deck) === startOf(before);
+      deck.seed === before.seed && deck.settings.type === before.settings.type && sameStart(deck, before, deck.settings.type);
     const ids = new Set(wordsIn(deck).words.map((w) => w.id));
     return {
       deck,

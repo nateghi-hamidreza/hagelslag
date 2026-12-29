@@ -192,11 +192,11 @@ describe("switching filter", () => {
     expect(left(run(p, to("n")))).toEqual(["dag"]);
   });
 
-  it("opens a filter late as if it had been open since the start", () => {
+  it("opens a filter late in the round that All has reached", () => {
     let p = right(wrong(page(), "dag", "eten"), "huis", "boek", "lopen");
     p = run(p, nextRound, to("n"));
-    expect(read(p)).toMatchObject({ left: 0, right: 2, missed: 1, learned: 2, progress: 1, ended: "more" });
-    expect(left(run(p, nextRound))).toEqual(["dag"]);
+    expect(read(p)).toMatchObject({ left: 1, right: 0, missed: 0, learned: 2, progress: 0, ended: null });
+    expect(left(p)).toEqual(["dag"]);
   });
 });
 
@@ -221,19 +221,40 @@ describe("learning and missing are shared between filters", () => {
     expect(left(p)).toEqual(["huis"]);
   });
 
-  it("a word is back in play once a filter starts its own next round, and only there", () => {
-    const p = run(right(wrong(nouns(), "huis"), "dag", "boek"), nextRound, to("all"));
-    expect(read(p).missed).toBe(1);
-    expect(left(p)).not.toContain("huis");
-    expect(left(run(p, to("n")))).toEqual(["huis"]);
+  it("the next round under Nouns brings the missed nouns back under All too, but no verbs", () => {
+    const verbs = wrong(run(page(), to("v")), "eten");
+    const p = run(right(wrong(run(verbs, to("n")), "huis"), "dag", "boek"), nextRound);
+    expect(left(p)).toEqual(["huis"]);
+    expect(read(run(p, to("v")))).toMatchObject({ left: 1, missed: 1 });
+    expect(sorted(left(run(p, to("all"))))).toEqual(["huis", "lopen"]);
+    expect(read(run(p, to("all")))).toMatchObject({ left: 2, missed: 1 });
   });
 
-  it("a miss under All also leaves a Nouns round that is ahead", () => {
-    let p = run(right(wrong(run(nouns(), startOver), "huis"), "dag", "boek"), nextRound, to("all"));
-    p = run(p, nextRound);
-    expect(left(p)).toContain("huis");
-    p = run(wrong(p, "huis"), to("n"));
-    expect(read(p)).toMatchObject({ left: 0, missed: 1 });
+  it("the next round under All brings the missed words back under every filter", () => {
+    const p = run(wrong(page(), ...NOUNS, ...VERBS), nextRound);
+    expect(sorted(left(run(p, to("n"))))).toEqual(sorted(NOUNS));
+    expect(sorted(left(run(p, to("v"))))).toEqual(VERBS);
+  });
+
+  it("All is done once every other filter is, also after its own next round", () => {
+    let p = run(wrong(page(), ...NOUNS, ...VERBS), nextRound, to("n"));
+    p = run(wrong(p, ...NOUNS), to("v"));
+    p = run(right(p, ...VERBS), to("all"));
+    expect(read(p)).toMatchObject({ left: 0, right: 2, missed: 3, ended: "more" });
+  });
+
+  it("All counts the other filters together, whatever was done", () => {
+    let p = page();
+    const filters: TypeFilter[] = ["n", "all", "v", "n", "o", "v", "all"];
+    for (let i = 0; i < 200; i++) {
+      p = run(p, to(filters[(i * 5 + (i >> 3)) % filters.length]));
+      if (read(p).word) p = top1(p, i % 7 === 0);
+      else p = run(p, i % 11 === 0 ? startOver : nextRound);
+      const all = read(run(p, to("all")));
+      const parts = (["n", "v", "o"] as const).map((t) => read(run(p, to(t))));
+      for (const count of ["left", "right", "missed", "learned", "size"] as const)
+        expect(all[count]).toBe(parts.reduce((sum, part) => sum + part[count], 0));
+    }
   });
 });
 

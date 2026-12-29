@@ -5,7 +5,7 @@ Flash cards for learning Dutch words, worked through in passes until every word 
 ## Language
 
 **Filter**:
-The group of words being practised: All, Nouns, Verbs or Other.
+The group of words being practised: All, Nouns, Verbs or Other. All is the other three together: its counts are the sum of theirs, and its round is done when theirs are.
 _Avoid_: Deck type, category
 
 **Other**:
@@ -41,7 +41,7 @@ Bring back the original of an edited or deleted word.
 _Avoid_: Reset, undo
 
 **Round**:
-One pass through the words of a filter that are still to be learned. Rounds are not numbered for the learner.
+One pass through the words of a filter that are still to be learned. The next round under Nouns, Verbs or Other also brings its missed words back under All; the next round under All brings them back under every filter. Rounds are not numbered for the learner.
 _Avoid_: Level, session
 
 **Left**:
@@ -61,7 +61,7 @@ Answered right, under any filter. Counted against all the words of the filter, n
 _Avoid_: Known, done
 
 **Missed**:
-Answered wrong, and so held for the next round. A miss under one filter takes the word out of the current round of every filter; each filter brings it back when its own next round starts.
+Answered wrong, and so held for the next round. A word that is missed under one filter is missed under every filter, and comes back under all of them at once.
 _Avoid_: Failed, wrong
 
 **Start over**:
